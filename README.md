@@ -56,10 +56,10 @@ Portas usadas: **24680** (jogo, ENet/UDP) e **24681** (descoberta de salas, UDP)
 
 ## Exportar para Android
 
-1. No Godot: Editor > Gerenciar Modelos de Exportação (instale os templates 4.8) e configure o Android SDK.
-2. Projeto > Exportar > Adicionar > Android.
-3. Em **Permissions**, marque: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` e `CHANGE_WIFI_MULTICAST_STATE`. Sem elas o multiplayer local não funciona.
-4. A orientação já vem configurada como paisagem (sensor) e o ícone é `assets/ui/icon.png`.
+O APK sai junto com o IPA: cada push na `main` roda o workflow `Build IPA e APK` no GitHub Actions e publica os dois arquivos na página de Releases.
+O preset "Android" (`export_presets.cfg`) já traz as permissões do multiplayer local (`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`), arm64, tela cheia e os ícones.
+
+Assinatura: se o repositório tiver o secret `ANDROID_KEYSTORE_B64` (keystore em base64, alias `strikego`, senha `android`), todo APK sai com a mesma chave e instala por cima do anterior. Sem ele, cada build gera uma chave nova e é preciso desinstalar o jogo antes de instalar a versão nova.
 
 ## Estrutura
 
