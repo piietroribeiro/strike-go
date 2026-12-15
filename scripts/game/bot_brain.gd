@@ -11,7 +11,8 @@ enum Goal {NONE, ROUTE, HOLD, PLANT, DEFUSE, GUARD, FETCH_BOMB, STAGE}
 # [giro (rad/s), reacao (s), erro de mira (graus), chance de parar para atirar]
 const SKILL := [[3.0, 0.6, 17.0, 0.35], [4.8, 0.36, 10.0, 0.75], [7.6, 0.2, 5.0, 0.95]]
 ## quanto tempo fica parado atirando antes de dar um passo lateral, por arma [min, max]
-const BURST := {"pistol": [0.45, 0.8], "smg": [0.5, 0.9], "shotgun": [0.3, 0.5], "rifle": [0.6, 1.1], "sniper": [1.3, 1.8]}
+const BURST := {"pistol": [0.45, 0.8], "heavy_pistol": [0.6, 1.0], "smg45": [0.5, 0.9], "smg": [0.5, 0.9],
+	"shotgun": [0.3, 0.5], "rifle": [0.6, 1.1], "dmr": [0.9, 1.3], "sniper": [1.3, 1.8]}
 
 var m  # Match
 var c: Character
@@ -62,6 +63,9 @@ var fight_t := 0.0
 var cover_pos := Vector3.ZERO
 var _cover_hist: Array[Vector3] = []
 var _cover_t := 0.0
+# granadas
+var util_orders: Array = []  # [{type, pos, until}] pedidos do time (execucao, retake)
+var _util_cd := 0.0
 
 
 func _init(match_node, ch: Character, difficulty: int) -> void:
@@ -78,6 +82,8 @@ func _init(match_node, ch: Character, difficulty: int) -> void:
 
 # ------------------------------------------------------------------ ordens (vindas do TeamAI)
 func reset_round() -> void:
+	util_orders.clear()
+	_util_cd = randf_range(0.5, 2.0)
 	goal = Goal.NONE
 	role = ""
 	waypoints.clear()
@@ -152,6 +158,18 @@ func hear(pos: Vector3) -> void:
 		noise_t = m.time_now
 
 
+## Pedido do time para jogar uma granada num ponto assim que der (vale por `life` segundos).
+func order_util(type: String, pos: Vector3, life := 12.0) -> void:
+	if int(c.nades.get(type, 0)) > 0:
+		util_orders.append({"type": type, "pos": pos, "until": m.time_now + life})
+
+
+func on_flashed(dur: float) -> void:
+	target = null
+	react_t = reaction + dur * 0.3
+	planted = false
+
+
 func on_damaged(attacker: Character) -> void:
 	if attacker == null:
 		return
@@ -220,6 +238,8 @@ func update(delta: float) -> void:
 			move = move.limit_length(0.5)
 
 	move += _separation() * 0.6
+	move += _fire_escape() * 1.5
+	_utility(delta)
 	if move.length() > 1.0:
 		move = move.normalized()
 	# plantando/desarmando: nao pode se mexer (senao cancela)
@@ -228,6 +248,91 @@ func update(delta: float) -> void:
 	c.move_input = move
 	_turn_to(aim, delta)
 	_check_stuck(delta, move)
+
+
+## Empurrao para fora de um fogo de molotov (ou de nao entrar nele).
+func _fire_escape() -> Vector2:
+	var out := Vector2.ZERO
+	for f in m.nades.fires:
+		var fp: Vector3 = f["pos"]
+		var d := c.position.distance_to(fp)
+		var lim := Nades.FIRE_RADIUS + 0.6
+		if d < lim:
+			var away := Vector2(c.position.x - fp.x, c.position.z - fp.z)
+			if away.length() < 0.05:
+				away = Vector2.from_angle(randf() * TAU)
+			out += away.normalized() * (1.0 - d / lim + 0.4)
+	return out
+
+
+## Decide e joga granadas: pedidos do time primeiro, depois iniciativa propria.
+func _utility(delta: float) -> void:
+	_util_cd -= delta
+	if _util_cd > 0.0 or c.nade_count() == 0 or m.is_blind(c) or _busy_with_bomb():
+		return
+	if m.phase != Defs.Phase.LIVE and m.phase != Defs.Phase.PLANTED:
+		return
+	for i in range(util_orders.size() - 1, -1, -1):
+		var o: Dictionary = util_orders[i]
+		if m.time_now > float(o["until"]) or int(c.nades.get(o["type"], 0)) <= 0:
+			util_orders.remove_at(i)
+			continue
+		if _can_throw_at(o["pos"]):
+			_throw(str(o["type"]), o["pos"])
+			util_orders.remove_at(i)
+			return
+	_util_cd = 0.4
+	# TR com a bomba plantada: fogo/explosao em quem esta desarmando
+	if c.team == Game.TEAM_ATK and m.defusing_slot >= 0:
+		var dz: Character = m.get_char(m.defusing_slot)
+		if dz and _can_throw_at(m.bomb_pos):
+			for t in ["molotov", "he", "flash"]:
+				if int(c.nades[t]) > 0:
+					_throw(t, m.bomb_pos)
+					return
+	# policia indo desarmar: fumaca em cima da bomba para esconder quem desarma
+	if c.team == Game.TEAM_DEF and goal == Goal.DEFUSE and m.phase == Defs.Phase.PLANTED and int(c.nades["smoke"]) > 0:
+		var db := c.position.distance_to(m.bomb_pos)
+		if db > 3.0 and _can_throw_at(m.bomb_pos):
+			_throw("smoke", m.bomb_pos)
+			return
+	if target != null:
+		return
+	# inimigo que sumiu atras de cobertura (ou foi ouvido) perto: granada nele
+	var spot := Vector3.INF
+	if investigate_t > 0.0:
+		spot = last_known
+	elif m.time_now - noise_t < 1.5:
+		spot = noise_pos
+	if spot == Vector3.INF:
+		return
+	var d := c.position.distance_to(spot)
+	if d < 4.0 or d > Game.THROW_RANGE or not _can_throw_at(spot):
+		return
+	if randf() > 0.12 + 0.08 * float(m.difficulty):
+		return
+	var pick := ""
+	if int(c.nades["he"]) > 0:
+		pick = "he"
+	elif int(c.nades["molotov"]) > 0 and (c.team == Game.TEAM_DEF or m.phase == Defs.Phase.PLANTED):
+		pick = "molotov"
+	elif int(c.nades["flash"]) > 0 and randf() < 0.5:
+		pick = "flash"
+	if pick != "":
+		_throw(pick, spot)
+
+
+func _can_throw_at(pos: Vector3) -> bool:
+	var d := c.position.distance_to(pos)
+	if d > Game.THROW_RANGE + 0.3 or d < 1.5:
+		return false
+	return m.nades.landing(c, pos).distance_to(pos) < 1.8
+
+
+func _throw(type: String, pos: Vector3) -> void:
+	c.aim_dir = _dir_to(pos)
+	if m.nades.throw(c, type, c.position.distance_to(pos)):
+		_util_cd = randf_range(1.8, 3.0)
 
 
 func _holding() -> bool:
@@ -313,8 +418,10 @@ func _prefers_stop(dist: float) -> bool:
 			return false
 		"smg":
 			return dist > 5.5
-		"pistol":
+		"pistol", "heavy_pistol":
 			return dist > 4.0
+		"smg45":
+			return dist > 5.5
 	return true  # fuzil e sniper: sempre para
 
 

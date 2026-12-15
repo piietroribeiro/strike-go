@@ -4,7 +4,8 @@ extends Node
 
 signal icons_ready
 
-const KEYS := ["pistol", "smg", "shotgun", "rifle_t", "rifle_ct", "sniper", "c4"]
+const KEYS := ["pistol", "heavy_pistol", "smg45", "smg", "shotgun", "rifle_t", "rifle_ct", "dmr", "sniper", "c4",
+	"he", "flash", "smoke", "molotov"]
 const SIZE := Vector2i(420, 160)
 
 var silhouette := {}

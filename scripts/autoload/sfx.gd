@@ -3,7 +3,7 @@ extends Node
 
 const NAMES := ["shot_pistol", "shot_smg", "shot_rifle", "shot_shotgun", "shot_sniper", "reload", "empty", "hit",
 	"hurt", "kill", "headshot", "bomb_beep", "plant", "defuse", "explosion", "round_win", "round_lose", "ui_click",
-	"buy", "round_start", "step", "pickup"]
+	"buy", "round_start", "step", "pickup", "nade_throw", "nade_bounce", "flash_bang", "smoke_hiss", "fire_ignite"]
 
 var streams := {}
 var _pool3d: Array[AudioStreamPlayer3D] = []
@@ -45,7 +45,7 @@ func ui(sname: String, vol := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 
-func at(sname: String, pos: Vector3, vol := 0.0, pitch_var := 0.06) -> void:
+func at(sname: String, pos: Vector3, vol := 0.0, pitch_var := 0.06, pitch := 1.0) -> void:
 	var s: AudioStream = streams.get(sname)
 	if s == null:
 		return
@@ -54,5 +54,5 @@ func at(sname: String, pos: Vector3, vol := 0.0, pitch_var := 0.06) -> void:
 	p.stream = s
 	p.global_position = pos
 	p.volume_db = vol + volume_db
-	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
+	p.pitch_scale = pitch + randf_range(-pitch_var, pitch_var)
 	p.play()

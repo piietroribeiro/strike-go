@@ -81,3 +81,17 @@ O mapa "Porto Neon" é um grid ASCII em `map_data.gd`: dá para editar o layout,
 
 Geradas por `tools/gen_textures.py` (originais): concreto com juntas e rachaduras, chapa xadrez nos bombsites, asfalto nos spawns, paineis de concreto nas paredes, grade metalica no topo, faixa de perigo e linhas pintadas. Todas repetem sem emenda e tem normal map. Sombras de contato junto a paredes e caixas sao faixas em degrade (sem custo de luz).
 
+## Armas e granadas
+
+8 armas: Pistola, Pistola Pesada, SMG .45, SMG, Escopeta, Fuzil, DMR e Sniper. O alcance e curto de proposito (5,5 m na escopeta ate 15,5 m na sniper); a visao acompanha o alcance da arma.
+
+Granadas (ate 4 por jogador, perdidas ao morrer):
+- **Granada (HE)**: ate 90 de dano num raio de 4,2 m (so inimigos).
+- **Flash**: cega por ate 3,4 s quem estiver olhando para ela; quem jogou nao e cegado.
+- **Fumaca**: nuvem de 2,7 m de raio por 15 s que bloqueia visao e tiro automatico.
+- **Molotov**: fogo de 2,3 m por 7 s (20 de dano/s em inimigos). A fumaca apaga o fogo.
+
+No celular, os botoes de granada aparecem a direita (arremesso a 8 m na direcao da mira). No PC: G, F, C, V (arremesso ate o cursor).
+Os bots compram granadas conforme a economia: na entrada do site jogam fumaca no lado da policia, flash e molotov; a policia joga flash no retake e fumaca na bomba para desarmar; o TR queima quem desarma.
+
+Teste visual: `--autotest --nadetest` faz o jogador automatico jogar as 4 granadas na frente da camera.

@@ -5,7 +5,7 @@ extends Node3D
 const SNAP_INTERVAL := 1.0 / 30.0
 const VIS_INTERVAL := 1.0 / 12.0
 const HEADER_N := 15
-const PER_CHAR := 14
+const PER_CHAR := 15
 const CLOSE_SENSE := 3.2
 
 var map: MapData
@@ -21,6 +21,7 @@ var cam: Camera3D
 var listener: AudioListener3D
 var hud  # Hud
 var cone: AimCone
+var nades: Nades
 var fx_root: Node3D
 var chars_root: Node3D
 var bomb_node: Node3D
@@ -65,6 +66,8 @@ var _shake := 0.0
 var _cam_target := Vector3.ZERO
 var _mouse_aim_t := -10.0
 var _autotest_t := 0.0
+var _nadetest_t := 0.0
+var _nadetest_done := {}
 var _autotest_shots := [3.0, 10.0, 22.0, 40.0]
 
 
@@ -82,6 +85,11 @@ func _ready() -> void:
 	fx_root.name = "Fx"
 	add_child(fx_root)
 	Fx.root = fx_root
+
+	nades = Nades.new()
+	nades.name = "Nades"
+	nades.m = self
+	add_child(nades)
 
 	chars_root = Node3D.new()
 	chars_root.name = "Chars"
@@ -178,7 +186,7 @@ func _cam_offset() -> Vector3:
 	var dist := 25.0
 	var t := _view_char()
 	if t and t.weapon_id == "sniper":
-		dist = 30.0
+		dist = 28.0
 	var pitch := deg_to_rad(68.0)
 	return Vector3(0, sin(pitch) * dist, cos(pitch) * dist)
 
@@ -231,10 +239,20 @@ func buy_open() -> bool:
 	return phase == Defs.Phase.FREEZE or (phase == Defs.Phase.LIVE and Defs.ROUND_TIME - phase_time < Defs.BUY_TIME)
 
 
+## Linha de visao entre dois pontos: paredes e fumaca bloqueiam.
 func los(a: Vector3, b: Vector3) -> bool:
+	return los_raw(a, b) and not nades.blocks(a, b)
+
+
+## So paredes (para explosao e flash).
+func los_raw(a: Vector3, b: Vector3) -> bool:
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(a + Vector3(0, 1.15, 0), b + Vector3(0, 1.15, 0), 1)
 	return space.intersect_ray(q).is_empty()
+
+
+func is_blind(c: Character) -> bool:
+	return c.blind_until > time_now
 
 
 ## O personagem a enxerga o personagem e? (cone da lanterna + raio curto em volta)
@@ -245,6 +263,9 @@ func can_see(a: Character, e: Character) -> bool:
 	var w := a.weapon()
 	var vrange: float = float(w["range"]) * 1.15 + 1.5
 	if d > vrange:
+		return false
+	# cego pela flash: so percebe quem encosta
+	if is_blind(a) and d > 1.2:
 		return false
 	if d > CLOSE_SENSE:
 		var ang := absf(rad_to_deg(a.aim_dir.angle_to(Vector2(to.x, to.z))))
@@ -423,6 +444,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toggle_scoreboard()
 	elif event.is_action_pressed("pause"):
 		hud.toggle_pause()
+	else:
+		for t in Game.NADE_ORDER:
+			if event.is_action_pressed("nade_" + t):
+				request_throw(t)
 
 
 func request_action(action: String) -> void:
@@ -523,6 +548,7 @@ func _s2c_snapshot(d: PackedFloat32Array) -> void:
 		c.has_bomb = d[b + 11] > 0.5
 		c.kills = int(d[b + 12])
 		c.deaths = int(d[b + 13])
+		c.set_nades_packed(int(d[b + 14]))
 
 
 # ------------------------------------------------------------------ servidor
@@ -533,6 +559,8 @@ func _server_tick(delta: float) -> void:
 		_ai_t = 0.5
 		tactics.tick()
 	_footsteps(delta)
+	if phase != Defs.Phase.MATCH_END:
+		nades.server_tick(delta)
 	for slot in brains:
 		brains[slot].update(delta)
 	for c in chars:
@@ -557,7 +585,7 @@ func _send_snapshot() -> void:
 		var flags := (1 if c.reloading else 0) | (2 if c.is_firing else 0)
 		arr.append_array([c.position.x, c.position.z, c.aim_dir.angle(), c.hp, c.armor, 1.0 if c.alive else 0.0,
 			Game.WEAPON_ORDER.find(c.weapon_id), c.ammo, flags, c.money, c.spawn_seq, 1.0 if c.has_bomb else 0.0,
-			c.kills, c.deaths])
+			c.kills, c.deaths, c.nades_packed()])
 	var d := PackedFloat32Array(arr)
 	for pid in Net.ready_peers:
 		_s2c_snapshot.rpc_id(pid, d)
@@ -724,6 +752,10 @@ func server_action(slot: int, action: String) -> void:
 		_start_reload(c)
 	elif action.begins_with("buy:"):
 		_buy(c, action.substr(4))
+	elif action.begins_with("throw:"):
+		var parts := action.split(":")
+		if parts.size() >= 3 and Game.NADES.has(parts[1]):
+			nades.throw(c, parts[1], float(parts[2]))
 	elif action == "plant":
 		if c.has_bomb and phase == Defs.Phase.LIVE and map.site_at(c.position) != "" and planting_slot < 0:
 			planting_slot = slot
@@ -750,6 +782,12 @@ func _buy(c: Character, item: String) -> bool:
 			return false
 		c.money -= Game.ARMOR_PRICE
 		c.armor = Game.ARMOR_AMOUNT
+	elif Game.NADES.has(item):
+		var nd: Dictionary = Game.NADES[item]
+		if int(c.nades[item]) >= int(nd["max"]) or c.nade_count() >= Game.MAX_NADES or c.money < int(nd["price"]):
+			return false
+		c.money -= int(nd["price"])
+		c.nades[item] = int(c.nades[item]) + 1
 	else:
 		if not Game.WEAPONS.has(item) or c.weapon_id == item:
 			return false
@@ -793,6 +831,9 @@ func _server_combat(c: Character, delta: float) -> void:
 		_start_reload(c)
 		return
 	if (phase != Defs.Phase.LIVE and phase != Defs.Phase.PLANTED) or planting_slot == c.slot or defusing_slot == c.slot:
+		c.is_firing = false
+		return
+	if is_blind(c):
 		c.is_firing = false
 		return
 	var target := _fire_target(c)
@@ -874,7 +915,8 @@ func _fire(c: Character, target: Character) -> void:
 		_apply_damage(chars[hit_slots[i]], hit_dmg[i], c)
 
 
-func _apply_damage(v: Character, amount: float, attacker: Character) -> void:
+## via: "" = arma do atacante; ou o tipo de granada ("he", "molotov").
+func _apply_damage(v: Character, amount: float, attacker: Character, via := "") -> void:
 	if not v.alive:
 		return
 	var absorb := 0.0
@@ -886,10 +928,10 @@ func _apply_damage(v: Character, amount: float, attacker: Character) -> void:
 		brains[v.slot].on_damaged(attacker)
 	if v.hp <= 0.0:
 		v.hp = 0.0
-		_kill(v, attacker)
+		_kill(v, attacker, via)
 
 
-func _kill(v: Character, killer: Character) -> void:
+func _kill(v: Character, killer: Character, via := "") -> void:
 	v.alive = false
 	v.is_firing = false
 	v.collision_layer = 0
@@ -904,10 +946,14 @@ func _kill(v: Character, killer: Character) -> void:
 	if killer:
 		kslot = killer.slot
 		widx = Game.WEAPON_ORDER.find(killer.weapon_id)
+		var reward := int(killer.weapon()["reward"])
+		if via != "":
+			widx = Game.WEAPON_ORDER.size() + Game.NADE_ORDER.find(via)
+			reward = 300
 		if killer.team != v.team:
 			killer.kills += 1
 			killer.round_kills += 1
-			killer.money = mini(killer.money + int(killer.weapon()["reward"]), Game.MAX_MONEY)
+			killer.money = mini(killer.money + reward, Game.MAX_MONEY)
 	if Game.autotest and killer:
 		var vb: BotBrain = brains.get(v.slot)
 		var kb: BotBrain = brains.get(killer.slot)
@@ -999,6 +1045,34 @@ func _explode() -> void:
 	_end_round(Game.TEAM_ATK, "bomb")
 
 
+# ------------------------------------------------------------------ granadas (todos)
+@rpc("authority", "call_local", "reliable")
+func _s2c_nade(kind: String, args: Array) -> void:
+	if kind == "throw":
+		nades.on_throw(int(args[0]), str(args[1]), Vector3(float(args[2]), 0, float(args[3])),
+			Vector3(float(args[4]), 0, float(args[5])), float(args[6]))
+	elif kind == "pop":
+		if Game.autotest:
+			print("[nade %.1f] %s" % [time_now, str(args[0])])
+		nades.on_pop(args)
+
+
+## Arremesso do jogador local: no mouse, ate o cursor; no toque, a 8 m na direcao da mira.
+func request_throw(type: String) -> void:
+	var c := local_char
+	if c == null or not c.alive or int(c.nades.get(type, 0)) <= 0:
+		return
+	var dist := 8.0
+	if time_now - _mouse_aim_t < 1.5:
+		var mp := get_viewport().get_mouse_position()
+		var origin := cam.project_ray_origin(mp)
+		var normal := cam.project_ray_normal(mp)
+		if absf(normal.y) > 0.01:
+			var hit := origin + normal * (-origin.y / normal.y)
+			dist = Vector2(hit.x - c.position.x, hit.z - c.position.z).length()
+	request_action("throw:%s:%.1f" % [type, dist])
+
+
 # ------------------------------------------------------------------ eventos (todos)
 @rpc("authority", "call_local", "unreliable")
 func _s2c_shot(slot: int, ends: PackedVector3Array, hit_slots: PackedInt32Array, hit_dmg: PackedFloat32Array) -> void:
@@ -1016,7 +1090,7 @@ func _s2c_shot(slot: int, ends: PackedVector3Array, hit_slots: PackedInt32Array,
 				Fx.burst(e, Color(1.0, 0.85, 0.5), 4, 3.0, 0.06, 0.25)
 	else:
 		Fx.ping(c.position, Game.ENEMY_COLOR)
-	Sfx.at(str(w["sound"]), c.position, 0.0 if c == local_char else -3.0)
+	Sfx.at(str(w["sound"]), c.position, 0.0 if c == local_char else -3.0, 0.06, float(w.get("pitch", 1.0)))
 	if c == local_char:
 		add_shake(float(w["shake"]) * 0.35)
 	for i in hit_slots.size():
@@ -1046,6 +1120,7 @@ func _s2c_event(kind: String, args: Array) -> void:
 			if not is_server:
 				round_no = int(args[0])
 			spectate_slot = -1
+			nades.reset()
 			hud.on_round_start(int(args[0]), int(args[1]))
 			Sfx.ui("round_start", -4.0)
 		"live":
@@ -1148,6 +1223,15 @@ func leave_match() -> void:
 # ------------------------------------------------------------------ teste automatico
 func _autotest(delta: float) -> void:
 	_autotest_t += delta
+	# --nadetest: o jogador automatico joga as 4 granadas na frente da camera
+	if OS.get_cmdline_user_args().has("--nadetest") and is_server and local_char and local_char.alive \
+			and phase == Defs.Phase.LIVE:
+		_nadetest_t += delta
+		for e in [["smoke", 0.5, 7.0], ["molotov", 3.0, 3.5], ["he", 5.5, 5.0], ["flash", 7.5, 5.0]]:
+			if not _nadetest_done.has(e[0]) and _nadetest_t >= float(e[1]):
+				_nadetest_done[e[0]] = true
+				local_char.nades[e[0]] = 1
+				nades.throw(local_char, e[0], float(e[2]))
 	if not _autotest_shots.is_empty() and _autotest_t >= float(_autotest_shots[0]):
 		var t: float = _autotest_shots.pop_front()
 		var img := get_viewport().get_texture().get_image()

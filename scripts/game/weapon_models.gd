@@ -4,7 +4,10 @@ class_name WeaponModels
 
 const SCALE := 1.45
 ## fracao do comprimento (a partir do cano) onde fica a empunhadura; e onde fica a mao de apoio
-const GRIP := {"pistol": [0.82, 0.82], "smg": [0.55, 0.22], "shotgun": [0.62, 0.3], "rifle": [0.6, 0.25], "sniper": [0.62, 0.3]}
+const GRIP := {"pistol": [0.82, 0.82], "heavy_pistol": [0.8, 0.8], "smg45": [0.6, 0.25], "smg": [0.55, 0.22],
+	"shotgun": [0.62, 0.3], "rifle": [0.6, 0.25], "dmr": [0.62, 0.3], "sniper": [0.62, 0.3]}
+## Armas que reaproveitam o modelo de outra, com outra cor e proporcao: [modelo, cor, escala].
+const VARIANTS := {"dmr": ["sniper", Color(0.62, 0.66, 0.58), Vector3(1.0, 1.0, 0.8)]}
 
 static var _cache := {}
 
@@ -16,6 +19,18 @@ static func key_for(weapon_id: String, team: int) -> String:
 
 
 static func make(key: String) -> Node3D:
+	if VARIANTS.has(key):
+		var v: Array = VARIANTS[key]
+		var vr := make(str(v[0]))
+		var tint := StandardMaterial3D.new()
+		tint.albedo_texture = CharModel.texture("res://assets/weapons/%s.png" % v[0])
+		tint.albedo_color = v[1]
+		tint.roughness = 0.6
+		tint.metallic = 0.3
+		_apply_mat(vr, tint)
+		for ch in vr.get_children():
+			(ch as Node3D).scale *= v[2]
+		return vr
 	var path := "res://assets/weapons/%s.fbx" % key
 	if not _cache.has(key):
 		var ps: PackedScene = load(path) if ResourceLoader.exists(path) else null
@@ -35,12 +50,37 @@ static func make(key: String) -> Node3D:
 	var inst: Node3D = (entry[0] as PackedScene).instantiate()
 	root.add_child(inst)
 	_apply_mat(inst, entry[1])
+	if key == "molotov":
+		_molotov_mats(inst)
 	if key == "pistol":
 		# o pente vem "solto" atras da coronha no FBX: encaixa dentro do cabo
 		var mag := inst.get_node_or_null("Magazine") as Node3D
 		if mag:
 			mag.position.z = 0.024
 	return root
+
+
+## O molotov tem tres partes (garrafa, pano e liquido): cada uma com seu material.
+static func _molotov_mats(inst: Node) -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_texture = CharModel.texture("res://assets/weapons/molotov.png")
+	glass.albedo_color = Color(0.55, 0.85, 0.6)
+	glass.roughness = 0.15
+	glass.metallic = 0.2
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_texture = CharModel.texture("res://assets/weapons/molotov_fabric.png")
+	cloth.roughness = 0.9
+	var liquid := StandardMaterial3D.new()
+	liquid.albedo_color = Color(0.85, 0.5, 0.12)
+	liquid.roughness = 0.3
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var nm := String(mi.name).to_lower()
+		if "fabric" in nm or "cloth" in nm or "rag" in nm:
+			(mi as MeshInstance3D).material_override = cloth
+		elif "liquid" in nm:
+			(mi as MeshInstance3D).material_override = liquid
+		else:
+			(mi as MeshInstance3D).material_override = glass
 
 
 static func _apply_mat(n: Node, mat: Material) -> void:

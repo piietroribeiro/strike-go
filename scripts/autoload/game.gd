@@ -24,24 +24,46 @@ const MAX_HP := 100.0
 
 ## move_inacc: graus de imprecisao somados ao spread com o personagem correndo (como no CS:
 ## parado ou andando devagar o tiro e certeiro; correndo, espalha).
+## range: alcance do tiro automatico (e da visao). Curto de proposito: a briga e de perto.
 const WEAPONS := {
 	"pistol": {"name": "Pistola", "price": 0, "damage": 16.0, "pellets": 1, "rate": 3.2, "mag": 12, "reload": 1.3,
-		"range": 11.0, "fire_angle": 16.0, "vision_angle": 62.0, "spread": 2.5, "speed": 5.6, "move_inacc": 7.0, "reward": 300,
-		"sound": "shot_pistol", "shake": 0.12, "length": 0.32},
+		"range": 8.0, "fire_angle": 16.0, "vision_angle": 62.0, "spread": 2.5, "speed": 5.6, "move_inacc": 7.0, "reward": 300,
+		"sound": "shot_pistol", "pitch": 1.0, "shake": 0.12, "length": 0.32},
+	"heavy_pistol": {"name": "Pistola Pesada", "price": 700, "damage": 34.0, "pellets": 1, "rate": 1.6, "mag": 7, "reload": 1.6,
+		"range": 9.0, "fire_angle": 12.0, "vision_angle": 58.0, "spread": 1.6, "speed": 5.5, "move_inacc": 12.0, "reward": 300,
+		"sound": "shot_pistol", "pitch": 0.78, "shake": 0.3, "length": 0.4},
+	"smg45": {"name": "SMG .45", "price": 1050, "damage": 11.0, "pellets": 1, "rate": 6.5, "mag": 25, "reload": 1.9,
+		"range": 8.0, "fire_angle": 18.0, "vision_angle": 66.0, "spread": 5.0, "speed": 5.5, "move_inacc": 5.0, "reward": 600,
+		"sound": "shot_smg", "pitch": 0.85, "shake": 0.12, "length": 0.48},
 	"smg": {"name": "SMG", "price": 1250, "damage": 9.0, "pellets": 1, "rate": 8.5, "mag": 30, "reload": 2.0,
-		"range": 10.5, "fire_angle": 18.0, "vision_angle": 66.0, "spread": 6.0, "speed": 5.4, "move_inacc": 5.0, "reward": 600,
-		"sound": "shot_smg", "shake": 0.1, "length": 0.5},
+		"range": 7.5, "fire_angle": 18.0, "vision_angle": 66.0, "spread": 6.0, "speed": 5.4, "move_inacc": 5.0, "reward": 600,
+		"sound": "shot_smg", "pitch": 1.0, "shake": 0.1, "length": 0.5},
 	"shotgun": {"name": "Escopeta", "price": 1600, "damage": 8.5, "pellets": 8, "rate": 1.1, "mag": 6, "reload": 2.4,
-		"range": 7.5, "fire_angle": 26.0, "vision_angle": 70.0, "spread": 13.0, "speed": 5.2, "move_inacc": 5.0, "reward": 900,
-		"sound": "shot_shotgun", "shake": 0.45, "length": 0.7},
+		"range": 5.5, "fire_angle": 26.0, "vision_angle": 70.0, "spread": 13.0, "speed": 5.2, "move_inacc": 5.0, "reward": 900,
+		"sound": "shot_shotgun", "pitch": 1.0, "shake": 0.45, "length": 0.7},
 	"rifle": {"name": "Fuzil", "price": 2700, "damage": 14.0, "pellets": 1, "rate": 6.8, "mag": 30, "reload": 2.3,
-		"range": 14.0, "fire_angle": 10.0, "vision_angle": 56.0, "spread": 2.2, "speed": 5.0, "move_inacc": 13.0, "reward": 300,
-		"sound": "shot_rifle", "shake": 0.18, "length": 0.78},
+		"range": 10.5, "fire_angle": 10.0, "vision_angle": 56.0, "spread": 2.2, "speed": 5.0, "move_inacc": 13.0, "reward": 300,
+		"sound": "shot_rifle", "pitch": 1.0, "shake": 0.18, "length": 0.78},
+	"dmr": {"name": "DMR", "price": 3300, "damage": 48.0, "pellets": 1, "rate": 1.9, "mag": 10, "reload": 2.6,
+		"range": 12.5, "fire_angle": 7.0, "vision_angle": 46.0, "spread": 0.7, "speed": 4.8, "move_inacc": 20.0, "reward": 300,
+		"sound": "shot_sniper", "pitch": 1.25, "shake": 0.32, "length": 0.9},
 	"sniper": {"name": "Sniper", "price": 4200, "damage": 115.0, "pellets": 1, "rate": 0.7, "mag": 5, "reload": 3.0,
-		"range": 21.0, "fire_angle": 4.0, "vision_angle": 34.0, "spread": 0.3, "speed": 4.4, "move_inacc": 26.0, "reward": 100,
-		"sound": "shot_sniper", "shake": 0.6, "length": 1.0},
+		"range": 15.5, "fire_angle": 4.0, "vision_angle": 34.0, "spread": 0.3, "speed": 4.4, "move_inacc": 26.0, "reward": 100,
+		"sound": "shot_sniper", "pitch": 1.0, "shake": 0.6, "length": 1.0},
 }
-const WEAPON_ORDER := ["pistol", "smg", "shotgun", "rifle", "sniper"]
+const WEAPON_ORDER := ["pistol", "heavy_pistol", "smg45", "smg", "shotgun", "rifle", "dmr", "sniper"]
+const MAX_RANGE := 15.5
+
+## Granadas (utilitarios). Arremesso de ate THROW_RANGE metros na direcao da mira.
+const NADES := {
+	"he": {"name": "Granada", "price": 300, "max": 1, "desc": "Explode e causa ate 90 de dano em volta."},
+	"flash": {"name": "Flash", "price": 200, "max": 2, "desc": "Cega quem estiver olhando para ela."},
+	"smoke": {"name": "Fumaca", "price": 300, "max": 1, "desc": "Nuvem que bloqueia a visao por 15 s."},
+	"molotov": {"name": "Molotov", "price": 400, "max": 1, "desc": "Fogo no chao por 7 s. A fumaca apaga."},
+}
+const NADE_ORDER := ["he", "flash", "smoke", "molotov"]
+const MAX_NADES := 4
+const THROW_RANGE := 11.0
 
 const BOT_NAMES := ["Raposa", "Trovao", "Sombra", "Falcao", "Vulto", "Zangado", "Coruja", "Neon", "Turbo",
 	"Faisca", "Bala", "Ninja", "Cobra", "Lobo", "Tigre", "Furia", "Ciclone", "Pixel", "Radar", "Bigode"]
@@ -81,6 +103,7 @@ func _setup_input() -> void:
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"reload": [KEY_R], "buy": [KEY_B], "action": [KEY_E, KEY_SPACE], "scoreboard": [KEY_TAB],
 		"pause": [KEY_ESCAPE],
+		"nade_he": [KEY_G], "nade_flash": [KEY_F], "nade_smoke": [KEY_C], "nade_molotov": [KEY_V],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):

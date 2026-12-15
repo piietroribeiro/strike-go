@@ -7,7 +7,7 @@ Todos baixados do itch.io em dezembro de 2026.
 | Asset | Autor | Licença | Uso no jogo |
 |---|---|---|---|
 | Policial e terrorista | Próprios do projeto | — | Modelados, rigados e animados em código no Blender por `tools/blender/build_characters.py` (`assets/characters/*.glb`) |
-| [Free CC0 Guns & Explosives Pack](https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack) | 3DModelsCC0 | CC0 | Armas e C4 (`assets/weapons/`) |
+| [Free CC0 Guns & Explosives Pack](https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack) | 3DModelsCC0 | CC0 | Armas, C4 e granadas (`assets/weapons/`: inclui Luger, Grease Gun, frag, flashbang, smoke e molotov) |
 | [Low Poly Military Base Pack](https://zsky2000.itch.io/military-base-pack) | Zsky (@Zsky_01) | **CC BY 4.0, atribuição obrigatória** | Caixas, barris (`assets/props/`) |
 
 ## Sons
@@ -20,3 +20,5 @@ Todos baixados do itch.io em dezembro de 2026.
 
 O som de "arma vazia" continua sintetizado (`tools/gen_sfx.py`).
 Os sons foram cortados, convertidos para mono e normalizados por `make_sfx.py`.
+
+Sons das granadas (`nade_throw`, `nade_bounce`, `flash_bang`, `smoke_hiss`, `fire_ignite`): sintetizados por `tools/gen_sfx_nades.py` (originais).

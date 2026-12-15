@@ -36,6 +36,9 @@ var spec_name: Label
 var hitmark: Glyph
 var hint: Label
 var radio_box: VBoxContainer
+var nade_btns := {}  # tipo -> {"button", "icon", "count"}
+var flash_rect: ColorRect
+var _flash_tw: Tween
 
 var buy_modal: Control
 var buy_cards := {}
@@ -74,6 +77,7 @@ func _ready() -> void:
 	_build_top()
 	_build_bottom()
 	_build_center()
+	_build_nades()
 	_build_buy()
 	_build_score()
 	_build_pause()
@@ -362,7 +366,7 @@ func _modal(size: Vector2, title: String, accent: Color, closable := true) -> Ar
 
 
 func _build_buy() -> void:
-	var r := _modal(Vector2(1010, 560), "LOJA", Ui.LIME)
+	var r := _modal(Vector2(1180, 630), "LOJA", Ui.LIME)
 	buy_modal = r[0]
 	var panel: Control = r[1]
 	buy_money = Ui.lbl("$0", 40, Ui.MONEY, true)
@@ -377,84 +381,178 @@ func _build_buy() -> void:
 	th.add_child(buy_time)
 
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 16)
-	Game.place(grid, Vector2(0, 0), Vector2(28, 84), Vector2(954, 450))
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	Game.place(grid, Vector2(0, 0), Vector2(28, 78), Vector2(1124, 380))
 	panel.add_child(grid)
-	for id in ["pistol", "smg", "shotgun", "rifle", "sniper", "armor"]:
-		var card := _buy_card(id)
-		grid.add_child(card)
+	for id in Game.WEAPON_ORDER:
+		grid.add_child(_buy_card(id))
+
+	var gl := Ui.lbl("EQUIPAMENTO", 16, Ui.MUTED, true)
+	Game.place(gl, Vector2(0, 0), Vector2(30, 456), Vector2(400, 24))
+	panel.add_child(gl)
+	var gl2 := Ui.lbl("ate %d granadas" % Game.MAX_NADES, 14, Ui.DIM, true)
+	Game.place(gl2, Vector2(0, 0), Vector2(180, 458), Vector2(300, 22))
+	panel.add_child(gl2)
+	var gear := Ui.hbox(13)
+	Game.place(gear, Vector2(0, 0), Vector2(28, 486), Vector2(1124, 120))
+	panel.add_child(gear)
+	gear.add_child(_gear_card("armor"))
+	for id in Game.NADE_ORDER:
+		gear.add_child(_gear_card(id))
 
 
 func _buy_card(id: String) -> Button:
-	var b := Ui.btn("", "secondary", 20, Vector2(306, 214))
+	var b := Ui.btn("", "secondary", 20, Vector2(270, 180))
 	b.pressed.connect(_on_buy.bind(id))
-	var v := Ui.vbox(4)
-	Game.place(v, Vector2(0, 0), Vector2(22, 12), Vector2(262, 190))
+	var v := Ui.vbox(2)
+	Game.place(v, Vector2(0, 0), Vector2(18, 10), Vector2(234, 164))
 	b.add_child(v)
-	var head := Ui.hbox(8)
+	var head := Ui.hbox(6)
 	v.add_child(head)
-	var nm := "COLETE" if id == "armor" else str(Game.WEAPONS[id]["name"]).to_upper()
-	var name_l := Ui.lbl(nm, 24, Ui.TEXT, true)
+	var name_l := Ui.lbl(str(Game.WEAPONS[id]["name"]).to_upper(), 19, Ui.TEXT, true)
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.clip_text = true
 	head.add_child(name_l)
-	var price: int = Game.ARMOR_PRICE if id == "armor" else int(Game.WEAPONS[id]["price"])
-	var price_l := Ui.lbl("GRATIS" if price == 0 else Ui.money(price), 22, Ui.MONEY, true)
+	var price: int = int(Game.WEAPONS[id]["price"])
+	var price_l := Ui.lbl("GRATIS" if price == 0 else Ui.money(price), 19, Ui.MONEY, true)
 	head.add_child(price_l)
 	var art := Control.new()
-	art.custom_minimum_size = Vector2(262, 86)
+	art.custom_minimum_size = Vector2(234, 66)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(art)
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art.add_child(tr)
+	var stats := Ui.vbox(2)
+	v.add_child(stats)
+	var w: Dictionary = Game.WEAPONS[id]
+	var vals := {"DANO": float(w["damage"]) * int(w["pellets"]) / 115.0, "CADENCIA": float(w["rate"]) / 8.5,
+		"ALCANCE": float(w["range"]) / Game.MAX_RANGE}
+	for k in vals:
+		var row := Ui.hbox(8)
+		stats.add_child(row)
+		var kl := Ui.lbl(k, 11, Ui.MUTED, true)
+		kl.custom_minimum_size = Vector2(70, 0)
+		row.add_child(kl)
+		var pb := ProgressBar.new()
+		pb.show_percentage = false
+		pb.max_value = 1.0
+		pb.value = clampf(vals[k], 0.06, 1.0)
+		pb.custom_minimum_size = Vector2(150, 6)
+		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pb.add_theme_stylebox_override("fill", Ui.flat(Ui.TEXT, Color(0, 0, 0, 0), 0, 1, 0))
+		pb.add_theme_stylebox_override("background", Ui.flat(Color(1, 1, 1, 0.1), Color(0, 0, 0, 0), 0, 1, 0))
+		row.add_child(pb)
+	var tag := _card_tag(b)
+	buy_cards[id] = {"button": b, "price": price_l, "icon": tr, "tag": tag, "name": name_l, "cost": price, "kind": "weapon"}
+	return b
+
+
+## Colete e granadas: cartao baixo com icone, nome, preco e quantidade.
+func _gear_card(id: String) -> Button:
+	var b := Ui.btn("", "secondary", 20, Vector2(214, 116))
+	b.pressed.connect(_on_buy.bind(id))
+	var h := Ui.hbox(8)
+	Game.place(h, Vector2(0, 0), Vector2(12, 10), Vector2(192, 96))
+	b.add_child(h)
 	var icon: Control
 	if id == "armor":
-		icon = Ui.glyph("shield", 70, Color(0.45, 0.7, 1.0))
-		Game.place(icon, Vector2(0.5, 0.5), Vector2(-36, -38), Vector2(72, 76))
+		icon = Ui.glyph("shield", 52, Color(0.45, 0.7, 1.0))
+		icon.custom_minimum_size = Vector2(64, 64)
 	else:
 		var tr := TextureRect.new()
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.custom_minimum_size = Vector2(64, 76)
 		icon = tr
-	art.add_child(icon)
-	var stats := Ui.vbox(3)
-	v.add_child(stats)
-	var bars := {}
-	if id == "armor":
-		var d := Ui.lbl("+50 de protecao. Absorve 35% do dano.", 14, Ui.MUTED)
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size = Vector2(262, 0)
-		stats.add_child(d)
-	else:
-		var w: Dictionary = Game.WEAPONS[id]
-		var vals := {"DANO": float(w["damage"]) * int(w["pellets"]) / 115.0, "CADENCIA": float(w["rate"]) / 8.5,
-			"ALCANCE": float(w["range"]) / 21.0}
-		for k in vals:
-			var row := Ui.hbox(8)
-			stats.add_child(row)
-			var kl := Ui.lbl(k, 12, Ui.MUTED, true)
-			kl.custom_minimum_size = Vector2(76, 0)
-			row.add_child(kl)
-			var pb := ProgressBar.new()
-			pb.show_percentage = false
-			pb.max_value = 1.0
-			pb.value = clampf(vals[k], 0.06, 1.0)
-			pb.custom_minimum_size = Vector2(170, 7)
-			pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			pb.add_theme_stylebox_override("fill", Ui.flat(Ui.TEXT, Color(0, 0, 0, 0), 0, 1, 0))
-			pb.add_theme_stylebox_override("background", Ui.flat(Color(1, 1, 1, 0.1), Color(0, 0, 0, 0), 0, 1, 0))
-			row.add_child(pb)
-			bars[k] = pb
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(icon)
+	var v := Ui.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	var nm := "COLETE" if id == "armor" else str(Game.NADES[id]["name"]).to_upper()
+	var name_l := Ui.lbl(nm, 18, Ui.TEXT, true)
+	v.add_child(name_l)
+	var cost: int = Game.ARMOR_PRICE if id == "armor" else int(Game.NADES[id]["price"])
+	var price_l := Ui.lbl(Ui.money(cost), 18, Ui.MONEY, true)
+	v.add_child(price_l)
+	var info := Ui.lbl("+50 protecao" if id == "armor" else "0/%d" % int(Game.NADES[id]["max"]), 13, Ui.MUTED, true)
+	v.add_child(info)
+	var tag := _card_tag(b)
+	buy_cards[id] = {"button": b, "price": price_l, "icon": icon, "tag": tag, "name": name_l, "cost": cost,
+		"kind": "armor" if id == "armor" else "nade", "info": info}
+	return b
+
+
+func _card_tag(b: Button) -> Label:
 	var tag := Ui.lbl("", 13, Ui.INK, true)
 	tag.add_theme_stylebox_override("normal", Ui.slant(Ui.LIME, Color(0, 0, 0, 0), Ui.SKEW, 0, 4.0))
-	Game.place(tag, Vector2(1, 0), Vector2(-118, -12), Vector2(110, 26))
+	Game.place(tag, Vector2(1, 0), Vector2(-112, -12), Vector2(104, 26))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.visible = false
 	b.add_child(tag)
-	buy_cards[id] = {"button": b, "price": price_l, "icon": icon, "tag": tag, "name": name_l, "cost": price}
-	return b
+	return tag
+
+
+## Botoes de granada (coluna no canto direito) + tela branca da flash.
+func _build_nades() -> void:
+	var i := 0
+	for t in Game.NADE_ORDER:
+		var b := Ui.btn("", "secondary", 16, Vector2(76, 62))
+		Game.place(b, Vector2(1, 1), Vector2(-100, -294 - i * 70), Vector2(80, 64))
+		b.pressed.connect(func(): m.request_throw(t))
+		b.visible = false
+		var tr := TextureRect.new()
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		Game.place(tr, Vector2(0, 0), Vector2(8, 6), Vector2(52, 52))
+		b.add_child(tr)
+		var cl := Ui.lbl("", 16, Ui.LIME, true)
+		cl.add_theme_constant_override("outline_size", 4)
+		cl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		Game.place(cl, Vector2(1, 1), Vector2(-26, -26), Vector2(22, 22))
+		b.add_child(cl)
+		root.add_child(b)
+		nade_btns[t] = {"button": b, "icon": tr, "count": cl}
+		i += 1
+	flash_rect = ColorRect.new()
+	flash_rect.color = Color(1, 1, 1, 1)
+	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash_rect.modulate.a = 0.0
+	root.add_child(flash_rect)
+
+
+## Cegado pela flash: tela branca que dura `dur` segundos e some no fim.
+func flashbang(dur: float) -> void:
+	if _flash_tw:
+		_flash_tw.kill()
+	flash_rect.modulate.a = 1.0
+	_flash_tw = flash_rect.create_tween()
+	_flash_tw.tween_interval(dur * 0.55)
+	_flash_tw.tween_property(flash_rect, "modulate:a", 0.0, dur * 0.45).set_ease(Tween.EASE_IN)
+
+
+func _update_nades() -> void:
+	var c: Character = m.local_char
+	for t in nade_btns:
+		var d: Dictionary = nade_btns[t]
+		var n: int = int(c.nades.get(t, 0)) if c and c.alive else 0
+		var b: Button = d["button"]
+		b.visible = n > 0
+		if n > 0:
+			(d["count"] as Label).text = str(n)
+			var tr: TextureRect = d["icon"]
+			if tr.texture == null:
+				tr.texture = Icons.get_icon(t, false)
 
 
 func _build_score() -> void:
@@ -658,8 +756,10 @@ func on_kill(killer: Character, victim: Character, widx: int, streak: int) -> vo
 		return
 	_add_feed(killer, victim, widx)
 	if killer == m.local_char and victim.team != m.local_team:
-		var wid: String = Game.WEAPON_ORDER[clampi(widx, 0, 4)]
-		_money_pop(int(Game.WEAPONS[wid]["reward"]))
+		var reward := 300
+		if widx < Game.WEAPON_ORDER.size():
+			reward = int(Game.WEAPONS[Game.WEAPON_ORDER[maxi(widx, 0)]]["reward"])
+		_money_pop(reward)
 		hit_marker(true)
 		if _streak_names.has(streak):
 			banner(_streak_names[streak], "", Ui.LIME, 1.4)
@@ -682,8 +782,14 @@ func _add_feed(killer: Character, victim: Character, widx: int) -> void:
 	row.add_child(pc)
 	if killer:
 		h.add_child(Ui.lbl(killer.display_name, 19, Game.TEAM_COLORS[killer.team], true))
-		var wid: String = Game.WEAPON_ORDER[clampi(widx, 0, 4)]
-		var tex: Texture2D = Icons.for_weapon(wid, killer.team)
+		var nw := Game.WEAPON_ORDER.size()
+		var wid: String = Game.WEAPON_ORDER[clampi(widx, 0, nw - 1)]
+		var tex: Texture2D
+		if widx >= nw:
+			wid = Game.NADE_ORDER[clampi(widx - nw, 0, Game.NADE_ORDER.size() - 1)]
+			tex = Icons.get_icon(wid)
+		else:
+			tex = Icons.for_weapon(wid, killer.team)
 		if tex:
 			var tr := TextureRect.new()
 			tr.texture = tex
@@ -693,7 +799,7 @@ func _add_feed(killer: Character, victim: Character, widx: int) -> void:
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			h.add_child(tr)
 		else:
-			h.add_child(Ui.lbl(str(Game.WEAPONS[wid]["name"]).to_upper(), 14, Ui.MUTED, true))
+			h.add_child(Ui.lbl(wid.to_upper(), 14, Ui.MUTED, true))
 	else:
 		h.add_child(Ui.glyph("c4", 24, Ui.RED))
 	h.add_child(Ui.lbl(victim.display_name, 19, Game.TEAM_COLORS[victim.team], true))
@@ -772,19 +878,35 @@ func _refresh_buy() -> void:
 		var d: Dictionary = buy_cards[id]
 		var b: Button = d["button"]
 		var cost: int = d["cost"]
-		var owned: bool = (id == "armor" and c.armor >= Game.ARMOR_AMOUNT - 0.5) or c.weapon_id == id
+		var owned := false
+		var blocked := false
+		match str(d["kind"]):
+			"armor":
+				owned = c.armor >= Game.ARMOR_AMOUNT - 0.5
+			"nade":
+				var have := int(c.nades[id])
+				var mx := int(Game.NADES[id]["max"])
+				owned = have >= mx
+				blocked = c.nade_count() >= Game.MAX_NADES
+				(d["info"] as Label).text = "%d/%d" % [have, mx]
+			_:
+				owned = c.weapon_id == id
 		var afford: bool = c.money >= cost
-		b.disabled = owned or not afford
+		b.disabled = owned or blocked or not afford
 		var tag: Label = d["tag"]
 		tag.visible = owned
-		tag.text = "EQUIPADO"
+		tag.text = "CHEIO" if d["kind"] == "nade" else "EQUIPADO"
 		(d["price"] as Label).visible = not owned
 		(d["price"] as Label).add_theme_color_override("font_color", Ui.MONEY if afford else Ui.RED)
-		b.modulate = Color.WHITE if (afford or owned) else Color(1, 1, 1, 0.55)
-		if id != "armor":
+		b.modulate = Color.WHITE if ((afford and not blocked) or owned) else Color(1, 1, 1, 0.55)
+		if d["kind"] == "weapon":
 			var tr := d["icon"] as TextureRect
 			if tr.texture == null:
 				tr.texture = Icons.for_weapon(id, c.team, false)
+		elif d["kind"] == "nade":
+			var tn := d["icon"] as TextureRect
+			if tn.texture == null:
+				tn.texture = Icons.get_icon(id, false)
 
 
 func _on_icons_ready() -> void:
@@ -824,7 +946,7 @@ func _process(delta: float) -> void:
 
 	# dica de controles so nas primeiras rodadas
 	if m.round_no <= 1 and m.phase == Defs.Phase.LIVE:
-		hint.text = "Esquerda anda, direita mira. Inimigo na zona vermelha = tiro automatico.\nPare para atirar: correndo, o tiro espalha."
+		hint.text = "Esquerda anda, direita mira. Inimigo na zona vermelha = tiro automatico.\nPare para atirar: correndo, o tiro espalha. Granadas: botoes a direita (PC: G F C V)."
 		hint.modulate.a = 1.0
 	else:
 		hint.modulate.a = move_toward(hint.modulate.a, 0.0, delta)
@@ -842,6 +964,7 @@ func _process(delta: float) -> void:
 	if c:
 
 		lbl_money.text = Ui.money(c.money)
+		_update_nades()
 		var alive := c.alive
 		move_stick.visible = alive
 		aim_stick.visible = alive

@@ -30,6 +30,8 @@ var deaths := 0
 var has_bomb := false
 var spawn_seq := 0
 var round_kills := 0
+var nades := {"he": 0, "flash": 0, "smoke": 0, "molotov": 0}
+var blind_until := 0.0  # tempo (Match.time_now) ate quando a flash cega
 
 # controle
 var move_input := Vector2.ZERO
@@ -86,6 +88,26 @@ func setup(info: Dictionary) -> void:
 
 func weapon() -> Dictionary:
 	return Game.weapon(weapon_id)
+
+
+func nade_count() -> int:
+	var n := 0
+	for k in nades:
+		n += int(nades[k])
+	return n
+
+
+## Granadas compactadas num inteiro (2 bits por tipo) para o snapshot de rede.
+func nades_packed() -> int:
+	var v := 0
+	for i in Game.NADE_ORDER.size():
+		v |= clampi(int(nades[Game.NADE_ORDER[i]]), 0, 3) << (i * 2)
+	return v
+
+
+func set_nades_packed(v: int) -> void:
+	for i in Game.NADE_ORDER.size():
+		nades[Game.NADE_ORDER[i]] = (v >> (i * 2)) & 3
 
 
 func _ready() -> void:
@@ -333,6 +355,9 @@ func reset_for_round(pos: Vector3, facing: Vector2, died: bool) -> void:
 	if died:
 		weapon_id = "pistol"
 		armor = 0.0
+		for k in nades:
+			nades[k] = 0
+	blind_until = 0.0
 	hp = Game.MAX_HP
 	alive = true
 	collision_layer = 2

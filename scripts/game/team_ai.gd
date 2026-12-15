@@ -132,28 +132,53 @@ func buy_for(c: Character) -> void:
 		md = "full"  # quem esta rico compra mesmo assim
 	match md:
 		"pistol":
-			if c.money >= Game.ARMOR_PRICE:
+			if c.money >= Game.ARMOR_PRICE and randf() < 0.7:
 				m._buy(c, "armor")
+			elif c.money >= 700 and randf() < 0.5:
+				m._buy(c, "heavy_pistol")
+			_buy_nades(c, 1)
 		"eco":
-			pass
+			if c.money >= 1400 and randf() < 0.35:
+				m._buy(c, "heavy_pistol")
+			_buy_nades(c, 1 if randf() < 0.4 else 0)
 		"force":
 			if c.money >= 2700 + 650:
 				m._buy(c, "rifle")
-			elif c.money >= 1600 and randf() < 0.45:
+			elif c.money >= 1600 and randf() < 0.35:
 				m._buy(c, "shotgun")
-			elif c.money >= 1250:
+			elif c.money >= 1250 and randf() < 0.5:
 				m._buy(c, "smg")
+			elif c.money >= 1050:
+				m._buy(c, "smg45")
 			if c.money >= Game.ARMOR_PRICE and c.armor < 20.0:
 				m._buy(c, "armor")
+			_buy_nades(c, 2)
 		_:
-			if c.money >= 4200 + 650 and randf() < 0.2:
+			var r := randf()
+			if c.money >= 4200 + 650 and r < 0.18:
 				m._buy(c, "sniper")
+			elif c.money >= 3300 + 650 and r < 0.32:
+				m._buy(c, "dmr")
 			elif c.money >= 2700:
 				m._buy(c, "rifle")
 			elif c.money >= 1250:
 				m._buy(c, "smg")
 			if c.money >= Game.ARMOR_PRICE and c.armor < 20.0:
 				m._buy(c, "armor")
+			_buy_nades(c, 4)
+
+
+## Compra ate `n` granadas com o que sobrou, na ordem de utilidade para o lado.
+func _buy_nades(c: Character, n: int) -> void:
+	var wish: Array = ["smoke", "flash", "molotov", "he", "flash"] if c.team == ATK else ["flash", "molotov", "he", "smoke", "flash"]
+	var got := 0
+	for t in wish:
+		if got >= n:
+			return
+		if c.money - int(Game.NADES[t]["price"]) < 0:
+			continue
+		if m._buy(c, t):
+			got += 1
 
 
 # ================================================================== inicio da rodada
@@ -318,7 +343,29 @@ func _go(text: String) -> void:
 		b.quiet = false
 		b.order_route(_entry_route(site, acc, b.goal != BotBrain.Goal.STAGE or not b.arrived()), site,
 			randf_range(0.0, 0.35))
+	_execute_utility(site)
 	radio(ATK, text)
+
+
+## Granadas da entrada: fumaca no lado da policia, flash e molotov dentro do site.
+func _execute_utility(s: String) -> void:
+	var center: Vector3 = m.map.site_center[s]
+	var ct_side: Vector3 = m.map.tpos(MapData.FALLBACK[s][0])
+	var smoke_at := center.lerp(ct_side, 0.55)
+	var did := {}
+	for b in _bots(ATK):
+		var c := b.c
+		if b.c.slot == lurker or fakers.has(b.c.slot):
+			continue
+		if not did.has("smoke") and int(c.nades["smoke"]) > 0:
+			b.order_util("smoke", smoke_at)
+			did["smoke"] = true
+		elif int(c.nades["flash"]) > 0 and int(did.get("flash", 0)) < 2:
+			b.order_util("flash", center + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
+			did["flash"] = int(did.get("flash", 0)) + 1
+		elif not did.has("molotov") and int(c.nades["molotov"]) > 0:
+			b.order_util("molotov", m.map.random_site_tile(s))
+			did["molotov"] = true
 
 
 func _tick_attack() -> void:
@@ -655,9 +702,13 @@ func _tick_retake(bots: Array[BotBrain]) -> void:
 		radio(DEF, "Bomba no %s. Junta no spawn e retoma junto!" % m.bomb_site)
 	if bots.size() <= 1 or at >= mini(3, bots.size()) or m.bomb_time < 22.0 or t - regroup_t > 9.0:
 		retake_called = true
+		var flashed := 0
 		for b in bots:
 			b.order_defuse()
-		radio(DEF, "Retake agora! Vai vai vai!")
+			if flashed < 2 and int(b.c.nades["flash"]) > 0:
+				b.order_util("flash", m.bomb_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), 8.0)
+				flashed += 1
+		radio(DEF, "Retake agora! Flash e entra!" if flashed > 0 else "Retake agora! Vai vai vai!")
 
 
 # ================================================================== eventos
