@@ -185,7 +185,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          FILES=$(ls out/StrikeGo-ipa/StrikeGo.ipa out/StrikeGo-apk/StrikeGo.apk 2>/dev/null)
+          FILES=$(ls out/StrikeGo-ipa/StrikeGo.ipa out/StrikeGo-apk/StrikeGo.apk 2>/dev/null || true)
           echo "$FILES"
           gh release create "$TAG" $FILES \
             --repo "${{ github.repository }}" --title "Strike Go ${TAG}" --target "$GITHUB_SHA" \
