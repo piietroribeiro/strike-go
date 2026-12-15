@@ -9,15 +9,15 @@ const CRATE_H := 1.3
 const CHUNK := 6
 const BAND := 0.14
 
-const FLOOR_BASE := Color(0.62, 0.64, 0.7)
-const ZONE_A := Color(0.72, 0.64, 0.52)
-const ZONE_B := Color(0.5, 0.62, 0.72)
-const SITE_A := Color(1.0, 0.72, 0.35)
-const SITE_B := Color(0.4, 0.8, 1.0)
-const SPAWN_T := Color(0.95, 0.55, 0.35)
-const SPAWN_D := Color(0.45, 0.6, 1.0)
-const WALL_SIDE := Color(0.2, 0.22, 0.28)
-const WALL_TOP := Color(0.05, 0.055, 0.07)
+const FLOOR_BASE := Color(0.58, 0.6, 0.68)
+const ZONE_A := Color(0.66, 0.6, 0.52)
+const ZONE_B := Color(0.5, 0.6, 0.7)
+const SITE_A := Color(0.95, 0.78, 0.55)
+const SITE_B := Color(0.6, 0.82, 0.98)
+const SPAWN_T := Color(1.0, 0.85, 0.75)
+const SPAWN_D := Color(0.8, 0.88, 1.0)
+const WALL_SIDE := Color(0.62, 0.66, 0.76)
+const WALL_TOP := Color(1, 1, 1)
 const WALL_EDGE := Color(0.75, 0.8, 0.9)
 const CRATE_COLORS := [Color(0.55, 0.22, 0.2), Color(0.5, 0.36, 0.2), Color(0.3, 0.36, 0.26), Color(0.42, 0.18, 0.22)]
 
@@ -27,46 +27,63 @@ static func build(parent: Node3D, map: MapData) -> void:
 	root.name = "Map"
 	parent.add_child(root)
 
-	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_texture = _floor_texture()
-	floor_mat.vertex_color_use_as_albedo = true
-	floor_mat.roughness = 0.85
-	floor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-
-	var solid_mat := StandardMaterial3D.new()
-	solid_mat.vertex_color_use_as_albedo = true
-	solid_mat.roughness = 0.75
-	solid_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# materiais com texturas proprias (tools/gen_textures.py); a cor de vertice tinge cada zona
+	var mats := {
+		"floor": _mat("floor_concrete", 0.0, true),
+		"site": _mat("site_plate", 0.55, true),
+		"spawn": _mat("asphalt", 0.0, true),
+		"wall": _mat("wall", 0.0, false, 0.82),
+		"top": _mat("wall_top", 0.4, false, 0.6),
+		"trim": _flat_mat(0.5),
+		"hazard": _decal_mat("hazard_albedo", false),
+		"paint": _decal_mat("paint_line", true),
+		"ao": _ao_mat(),
+	}
+	(mats["wall"] as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	(mats["trim"] as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var cx_count := ceili(float(map.w) / CHUNK)
 	var cy_count := ceili(float(map.h) / CHUNK)
 	for cy in cy_count:
 		for cx in cx_count:
-			var fl := SurfaceTool.new()
-			fl.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var so := SurfaceTool.new()
-			so.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var has_floor := false
-			var has_solid := false
+			var sts := {}
+			for k in mats:
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				sts[k] = st
+			var used := {}
 			for ty in range(cy * CHUNK, mini((cy + 1) * CHUNK, map.h)):
 				for tx in range(cx * CHUNK, mini((cx + 1) * CHUNK, map.w)):
 					if map.is_wall(tx, ty):
-						_add_wall(so, map, tx, ty)
-						has_solid = true
+						_add_wall(sts, map, tx, ty)
+						used["wall"] = true
+						used["top"] = true
+						used["trim"] = true
 						continue
-					_add_floor(fl, map, tx, ty)
-					has_floor = true
-			if has_floor:
+					var kind := _floor_kind(map, tx, ty)
+					_add_floor(sts[kind], map, tx, ty)
+					used[kind] = true
+					if _add_ao(sts["ao"], map, tx, ty):
+						used["ao"] = true
+					if _add_markings(sts, map, tx, ty):
+						used["hazard"] = true
+						used["paint"] = true
+			var mesh := ArrayMesh.new()
+			for k in mats:
+				if not used.has(k):
+					continue
+				var st: SurfaceTool = sts[k]
+				if k != "trim" and k != "hazard" and k != "paint" and k != "ao":
+					st.generate_tangents()
+				var before := mesh.get_surface_count()
+				st.commit(mesh)
+				if mesh.get_surface_count() > before:
+					mesh.surface_set_material(before, mats[k])
+			if mesh.get_surface_count() > 0:
 				var mi := MeshInstance3D.new()
-				mi.mesh = fl.commit()
-				mi.material_override = floor_mat
+				mi.mesh = mesh
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				root.add_child(mi)
-			if has_solid:
-				var ms := MeshInstance3D.new()
-				ms.mesh = so.commit()
-				ms.material_override = solid_mat
-				root.add_child(ms)
 
 	_build_props(root, map)
 	_build_collision(root, map)
@@ -74,16 +91,82 @@ static func build(parent: Node3D, map: MapData) -> void:
 	_build_lamps(root, map)
 
 
+# ------------------------------------------------------------------ materiais
+static var _tex_cache := {}
+
+
+static func _tex(name: String) -> Texture2D:
+	if not _tex_cache.has(name):
+		var path := "res://assets/textures/%s.png" % name
+		_tex_cache[name] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[name]
+
+
+static func _mat(base: String, metal: float, rough_map: bool, rough := 0.85) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _tex(base + "_albedo")
+	m.vertex_color_use_as_albedo = true
+	m.normal_enabled = true
+	m.normal_texture = _tex(base + "_normal")
+	m.normal_scale = 1.0
+	m.metallic = metal
+	m.roughness = rough
+	if rough_map:
+		m.roughness = 1.0
+		m.roughness_texture = _tex(base + "_rough")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+static func _flat_mat(rough: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = rough
+	return m
+
+
+static func _decal_mat(tex: String, alpha: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _tex(tex)
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.7
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if alpha:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	return m
+
+
+static func _ao_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color.WHITE
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.render_priority = -1
+	return m
+
+
 # ------------------------------------------------------------------ geometria
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col: Color, uv := false) -> void:
+## Quad com UV explicito (u0,v0)-(u1,v1) para a, b, c, d.
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col: Color,
+		uv0 := Vector2.ZERO, uv1 := Vector2.ONE) -> void:
 	var verts := [a, b, c, a, c, d]
-	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]
+	var uvs := [uv0, Vector2(uv1.x, uv0.y), uv1, uv0, uv1, Vector2(uv0.x, uv1.y)]
 	for i in 6:
 		st.set_color(col)
 		st.set_normal(n)
-		if uv:
-			st.set_uv(uvs[i])
+		st.set_uv(uvs[i])
 		st.add_vertex(verts[i])
+
+
+static func _floor_kind(map: MapData, x: int, y: int) -> String:
+	var ch := map.char_at(x, y)
+	if ch == "A" or ch == "B":
+		return "site"
+	if ch == "T" or ch == "D":
+		return "spawn"
+	return "floor"
 
 
 static func _floor_color(map: MapData, x: int, y: int) -> Color:
@@ -103,7 +186,7 @@ static func _floor_color(map: MapData, x: int, y: int) -> Color:
 	elif y < 10 and x > 23:
 		base = ZONE_B
 	var n := float((x * 73856093) ^ (y * 19349663)) / 2147483647.0
-	return base * (0.92 + fmod(absf(n), 1.0) * 0.12)
+	return base * (0.94 + fmod(absf(n), 1.0) * 0.1)
 
 
 static func _add_floor(st: SurfaceTool, map: MapData, x: int, y: int) -> void:
@@ -111,28 +194,119 @@ static func _add_floor(st: SurfaceTool, map: MapData, x: int, y: int) -> void:
 	var x0 := x * t
 	var z0 := y * t
 	var col := _floor_color(map, x, y)
-	_quad(st, Vector3(x0, 0, z0), Vector3(x0 + t, 0, z0), Vector3(x0 + t, 0, z0 + t), Vector3(x0, 0, z0 + t), Vector3.UP, col, true)
+	# UV em coordenadas de mundo: concreto/asfalto repetem a cada 4 m, chapa a cada 2 m
+	var rep := 2.0 if _floor_kind(map, x, y) == "site" else 4.0
+	var uv0 := Vector2(x0, z0) / rep
+	var uv1 := Vector2(x0 + t, z0 + t) / rep
+	_quad(st, Vector3(x0, 0, z0), Vector3(x0 + t, 0, z0), Vector3(x0 + t, 0, z0 + t), Vector3(x0, 0, z0 + t), Vector3.UP, col,
+		uv0, uv1)
 
 
-static func _add_box_sides(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, h: float, col: Color, edge: Color,
-		faces: Array) -> void:
-	# faces: [norte(-z), sul(+z), oeste(-x), leste(+x)]
+## Sombra de contato (oclusao falsa) no chao junto a paredes e caixas: faixa com alfa em degrade.
+static func _add_ao(st: SurfaceTool, map: MapData, x: int, y: int) -> bool:
+	var t := MapData.TILE
+	var x0 := x * t
+	var z0 := y * t
+	var x1 := x0 + t
+	var z1 := z0 + t
+	var hgt := 0.006
+	var any := false
+	var dirs := [[0, -1], [0, 1], [-1, 0], [1, 0]]
+	for d in dirs:
+		var nx: int = x + d[0]
+		var ny: int = y + d[1]
+		var wall := map.is_wall(nx, ny)
+		if not wall and not map.is_crate(nx, ny):
+			continue
+		var w := 0.9 if wall else 0.55
+		var a := 0.55 if wall else 0.4
+		var dark := Color(0.0, 0.0, 0.02, a)
+		var clear := Color(0.0, 0.0, 0.02, 0.0)
+		var p: Array
+		match d:
+			[0, -1]:
+				p = [Vector3(x0, hgt, z0), Vector3(x1, hgt, z0), Vector3(x1, hgt, z0 + w), Vector3(x0, hgt, z0 + w)]
+			[0, 1]:
+				p = [Vector3(x1, hgt, z1), Vector3(x0, hgt, z1), Vector3(x0, hgt, z1 - w), Vector3(x1, hgt, z1 - w)]
+			[-1, 0]:
+				p = [Vector3(x0, hgt, z1), Vector3(x0, hgt, z0), Vector3(x0 + w, hgt, z0), Vector3(x0 + w, hgt, z1)]
+			_:
+				p = [Vector3(x1, hgt, z0), Vector3(x1, hgt, z1), Vector3(x1 - w, hgt, z1), Vector3(x1 - w, hgt, z0)]
+		var cols := [dark, dark, clear, dark, clear, clear]
+		var verts := [p[0], p[1], p[2], p[0], p[2], p[3]]
+		for i in 6:
+			st.set_color(cols[i])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(verts[i])
+		any = true
+	return any
+
+
+## Faixas de perigo na borda dos bombsites e linhas pintadas na borda dos spawns.
+static func _add_markings(sts: Dictionary, map: MapData, x: int, y: int) -> bool:
+	var ch := map.char_at(x, y)
+	var is_site := ch == "A" or ch == "B"
+	var is_spawn := ch == "T" or ch == "D"
+	if not is_site and not is_spawn:
+		return false
+	var t := MapData.TILE
+	var x0 := x * t
+	var z0 := y * t
+	var w := 0.26 if is_site else 0.12
+	var hgt := 0.012
+	var st: SurfaceTool = sts["hazard" if is_site else "paint"]
+	var col := Color.WHITE if is_site else Color(1, 1, 1, 0.8)
+	var rep := 1.0 if is_site else 2.0
+	var any := false
+	# borda com qualquer coisa que nao seja da mesma zona (paredes e caixas incluidas: so chao)
+	var same := func(cx: int, cy: int) -> bool:
+		var c2 := map.char_at(cx, cy)
+		return c2 == ch or map.is_wall(cx, cy) or map.is_crate(cx, cy)
+	if not same.call(x, y - 1):
+		_quad(st, Vector3(x0, hgt, z0), Vector3(x0 + t, hgt, z0), Vector3(x0 + t, hgt, z0 + w), Vector3(x0, hgt, z0 + w),
+			Vector3.UP, col, Vector2(x0 / rep, 0), Vector2((x0 + t) / rep, 1))
+		any = true
+	if not same.call(x, y + 1):
+		_quad(st, Vector3(x0, hgt, z0 + t - w), Vector3(x0 + t, hgt, z0 + t - w), Vector3(x0 + t, hgt, z0 + t), Vector3(x0, hgt, z0 + t),
+			Vector3.UP, col, Vector2(x0 / rep, 0), Vector2((x0 + t) / rep, 1))
+		any = true
+	if not same.call(x - 1, y):
+		_quad(st, Vector3(x0, hgt, z0), Vector3(x0 + w, hgt, z0), Vector3(x0 + w, hgt, z0 + t), Vector3(x0, hgt, z0 + t),
+			Vector3.UP, col, Vector2(z0 / rep, 0), Vector2((z0 + t) / rep, 1))
+		any = true
+	if not same.call(x + 1, y):
+		_quad(st, Vector3(x0 + t - w, hgt, z0), Vector3(x0 + t, hgt, z0), Vector3(x0 + t, hgt, z0 + t), Vector3(x0 + t - w, hgt, z0 + t),
+			Vector3.UP, col, Vector2(z0 / rep, 0), Vector2((z0 + t) / rep, 1))
+		any = true
+	return any
+
+
+## Lados de uma parede: textura de paineis (u ao longo da parede, v na altura), faixa clara no topo.
+static func _add_wall_sides(sts: Dictionary, x0: float, z0: float, x1: float, z1: float, h: float, faces: Array) -> void:
 	var hb := h - BAND
+	var st: SurfaceTool = sts["wall"]
+	var tr: SurfaceTool = sts["trim"]
+	var vb := hb / h
+	var R := 4.0  # metros por repeticao horizontal
 	if faces[0]:
-		_quad(st, Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, hb, z0), Vector3(x0, hb, z0), Vector3.FORWARD, col)
-		_quad(st, Vector3(x0, hb, z0), Vector3(x1, hb, z0), Vector3(x1, h, z0), Vector3(x0, h, z0), Vector3.FORWARD, edge)
+		_quad(st, Vector3(x1, 0, z0), Vector3(x0, 0, z0), Vector3(x0, hb, z0), Vector3(x1, hb, z0), Vector3.FORWARD, WALL_SIDE,
+			Vector2(-x1 / R, 1.0), Vector2(-x0 / R, 1.0 - vb))
+		_quad(tr, Vector3(x1, hb, z0), Vector3(x0, hb, z0), Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3.FORWARD, WALL_EDGE)
 	if faces[1]:
-		_quad(st, Vector3(x1, 0, z1), Vector3(x0, 0, z1), Vector3(x0, hb, z1), Vector3(x1, hb, z1), Vector3.BACK, col)
-		_quad(st, Vector3(x1, hb, z1), Vector3(x0, hb, z1), Vector3(x0, h, z1), Vector3(x1, h, z1), Vector3.BACK, edge)
+		_quad(st, Vector3(x0, 0, z1), Vector3(x1, 0, z1), Vector3(x1, hb, z1), Vector3(x0, hb, z1), Vector3.BACK, WALL_SIDE,
+			Vector2(x0 / R, 1.0), Vector2(x1 / R, 1.0 - vb))
+		_quad(tr, Vector3(x0, hb, z1), Vector3(x1, hb, z1), Vector3(x1, h, z1), Vector3(x0, h, z1), Vector3.BACK, WALL_EDGE)
 	if faces[2]:
-		_quad(st, Vector3(x0, 0, z1), Vector3(x0, 0, z0), Vector3(x0, hb, z0), Vector3(x0, hb, z1), Vector3.LEFT, col)
-		_quad(st, Vector3(x0, hb, z1), Vector3(x0, hb, z0), Vector3(x0, h, z0), Vector3(x0, h, z1), Vector3.LEFT, edge)
+		_quad(st, Vector3(x0, 0, z0), Vector3(x0, 0, z1), Vector3(x0, hb, z1), Vector3(x0, hb, z0), Vector3.LEFT, WALL_SIDE,
+			Vector2(z0 / R, 1.0), Vector2(z1 / R, 1.0 - vb))
+		_quad(tr, Vector3(x0, hb, z0), Vector3(x0, hb, z1), Vector3(x0, h, z1), Vector3(x0, h, z0), Vector3.LEFT, WALL_EDGE)
 	if faces[3]:
-		_quad(st, Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(x1, hb, z1), Vector3(x1, hb, z0), Vector3.RIGHT, col)
-		_quad(st, Vector3(x1, hb, z0), Vector3(x1, hb, z1), Vector3(x1, h, z1), Vector3(x1, h, z0), Vector3.RIGHT, edge)
+		_quad(st, Vector3(x1, 0, z1), Vector3(x1, 0, z0), Vector3(x1, hb, z0), Vector3(x1, hb, z1), Vector3.RIGHT, WALL_SIDE,
+			Vector2(-z1 / R, 1.0), Vector2(-z0 / R, 1.0 - vb))
+		_quad(tr, Vector3(x1, hb, z1), Vector3(x1, hb, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3.RIGHT, WALL_EDGE)
 
 
-static func _add_wall(st: SurfaceTool, map: MapData, x: int, y: int) -> void:
+static func _add_wall(sts: Dictionary, map: MapData, x: int, y: int) -> void:
 	var t := MapData.TILE
 	var x0 := x * t
 	var z0 := y * t
@@ -144,42 +318,9 @@ static func _add_wall(st: SurfaceTool, map: MapData, x: int, y: int) -> void:
 	if y == map.h - 1: faces[1] = false
 	if x == 0: faces[2] = false
 	if x == map.w - 1: faces[3] = false
-	_add_box_sides(st, x0, z0, x1, z1, WALL_H, WALL_SIDE, WALL_EDGE, faces)
-	_quad(st, Vector3(x0, WALL_H, z0), Vector3(x1, WALL_H, z0), Vector3(x1, WALL_H, z1), Vector3(x0, WALL_H, z1), Vector3.UP, WALL_TOP)
-
-
-static func _add_crate(st: SurfaceTool, x: int, y: int) -> void:
-	var t := MapData.TILE
-	var inset := 0.14
-	var x0 := x * t + inset
-	var z0 := y * t + inset
-	var x1 := (x + 1) * t - inset
-	var z1 := (y + 1) * t - inset
-	var col: Color = CRATE_COLORS[absi(x * 7 + y * 13) % CRATE_COLORS.size()]
-	_add_box_sides(st, x0, z0, x1, z1, CRATE_H, col, col.lightened(0.35), [true, true, true, true])
-	var top := col.lightened(0.12)
-	_quad(st, Vector3(x0, CRATE_H, z0), Vector3(x1, CRATE_H, z0), Vector3(x1, CRATE_H, z1), Vector3(x0, CRATE_H, z1), Vector3.UP, top)
-	# tampa interna (detalhe)
-	var m := 0.3
-	_quad(st, Vector3(x0 + m, CRATE_H + 0.01, z0 + m), Vector3(x1 - m, CRATE_H + 0.01, z0 + m),
-		Vector3(x1 - m, CRATE_H + 0.01, z1 - m), Vector3(x0 + m, CRATE_H + 0.01, z1 - m), Vector3.UP, col.darkened(0.2))
-
-
-static func _floor_texture() -> ImageTexture:
-	var s := 64
-	var img := Image.create(s, s, false, Image.FORMAT_RGB8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-	for y in s:
-		for x in s:
-			var v := 0.21 + rng.randf() * 0.035
-			if x < 2 or y < 2:
-				v = 0.13
-			elif x < 3 or y < 3:
-				v = 0.17
-			img.set_pixel(x, y, Color(v, v * 1.02, v * 1.1))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+	_add_wall_sides(sts, x0, z0, x1, z1, WALL_H, faces)
+	_quad(sts["top"], Vector3(x0, WALL_H, z0), Vector3(x1, WALL_H, z0), Vector3(x1, WALL_H, z1), Vector3(x0, WALL_H, z1),
+		Vector3.UP, WALL_TOP, Vector2(x0, z0) / 2.0, Vector2(x1, z1) / 2.0)
 
 
 # ------------------------------------------------------------------ colisao

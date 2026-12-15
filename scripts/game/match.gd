@@ -141,8 +141,8 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.02, 0.025, 0.035)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.42, 0.47, 0.6)
-	env.ambient_light_energy = 0.42
+	env.ambient_light_color = Color(0.5, 0.52, 0.6)
+	env.ambient_light_energy = 0.46
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.05
 	env.glow_enabled = true
@@ -154,8 +154,8 @@ func _setup_environment() -> void:
 	add_child(we)
 	# luz direcional fraca so para dar volume (sem sombras = barato)
 	var moon := DirectionalLight3D.new()
-	moon.light_color = Color(0.55, 0.62, 0.85)
-	moon.light_energy = 0.28
+	moon.light_color = Color(0.7, 0.74, 0.9)
+	moon.light_energy = 0.34
 	moon.rotation_degrees = Vector3(-62, 28, 0)
 	moon.shadow_enabled = false
 	add_child(moon)

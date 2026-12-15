@@ -76,3 +76,8 @@ O mapa "Porto Neon" é um grid ASCII em `map_data.gd`: dá para editar o layout,
 ## Teste automático
 
 `Godot --path . -- --autotest [--shots=3,10,22,40]` inicia uma partida 5x5 em que o jogador também é controlado por bot, salva screenshots em `user://autotest/` e fecha sozinho.
+
+## Texturas do mapa
+
+Geradas por `tools/gen_textures.py` (originais): concreto com juntas e rachaduras, chapa xadrez nos bombsites, asfalto nos spawns, paineis de concreto nas paredes, grade metalica no topo, faixa de perigo e linhas pintadas. Todas repetem sem emenda e tem normal map. Sombras de contato junto a paredes e caixas sao faixas em degrade (sem custo de luz).
+
