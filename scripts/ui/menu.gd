@@ -18,6 +18,13 @@ var btn_start: Button
 var showcase: Showcase
 var vs_label: Control
 var _option_refreshers: Array[Callable] = []
+var ver_label: Label
+var map_sub: Label
+var map_card: Control
+var map_img: TextureRect
+var map_title: Label
+var map_info: Label
+var lobby_thumb: TextureRect
 var _t := 0.0
 var _page_key := ""
 
@@ -27,6 +34,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build_background()
 	_build_showcase()
+	_build_map_card()
 	_build_pages()
 	Net.lobby_changed.connect(_refresh_lobby)
 	Net.hosts_changed.connect(_refresh_hosts)
@@ -328,8 +336,13 @@ func _show(key: String) -> void:
 		pages[k].visible = k == key
 	logo.visible = key == "home"
 	var lobby := key == "lobby"
-	showcase.get_parent().visible = not lobby
-	vs_label.visible = not lobby
+	var bots := key == "bots"
+	showcase.get_parent().visible = not lobby and not bots
+	vs_label.visible = not lobby and not bots
+	map_card.visible = bots
+	if bots:
+		map_card.modulate.a = 0.0
+		map_card.create_tween().tween_property(map_card, "modulate:a", 1.0, 0.25)
 	if key == "lan":
 		Net.start_discovery()
 		_refresh_hosts()
@@ -357,7 +370,7 @@ func _message(t: String) -> void:
 
 
 ## Linha de opcoes em "chips" (segmentado): a opcao atual fica acesa.
-func _options(parent: Control, title: String, values: Array, names: Array, getter: Callable, setter: Callable, enabled := Callable()) -> void:
+func _options(parent: Control, title: String, values: Array, names: Array, getter: Callable, setter: Callable, enabled := Callable(), font := 17) -> void:
 	var box := Ui.vbox(6)
 	parent.add_child(box)
 	box.add_child(Ui.lbl(title, 15, Ui.MUTED, true))
@@ -365,7 +378,7 @@ func _options(parent: Control, title: String, values: Array, names: Array, gette
 	box.add_child(row)
 	var buttons: Array[Button] = []
 	for i in values.size():
-		var b := Ui.btn(str(names[i]), "secondary", 17, Vector2(0, 52))
+		var b := Ui.btn(str(names[i]), "secondary", font, Vector2(0, 52))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.clip_text = true
 		row.add_child(b)
@@ -390,9 +403,86 @@ func _options(parent: Control, title: String, values: Array, names: Array, gette
 	_option_refreshers.append(refresh)
 
 
+## Imagem do mapa (assets/ui/maps/<id>.jpg, gerada por --mapthumbs) ou null.
+func _map_thumb(id: String) -> Texture2D:
+	var path := "res://assets/ui/maps/%s.jpg" % id
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+## Cartao do mapa escolhido (pagina CONTRA BOTS): imagem, nome, tamanho e descricao.
+func _build_map_card() -> void:
+	map_card = Control.new()
+	map_card.anchor_left = 0.45
+	map_card.anchor_right = 1.0
+	map_card.anchor_top = 0.0
+	map_card.anchor_bottom = 1.0
+	map_card.offset_left = 10
+	map_card.offset_right = -44
+	map_card.offset_top = 70
+	map_card.offset_bottom = -70
+	map_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_card.visible = false
+	add_child(map_card)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", Ui.slant(Color(0.03, 0.04, 0.06, 0.85), Color(1, 1, 1, 0.12), 0.06, 2, 14.0, Ui.LIME))
+	map_card.add_child(panel)
+	var v := Ui.vbox(10)
+	panel.add_child(v)
+	map_img = TextureRect.new()
+	map_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	map_img.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(map_img)
+	var h := Ui.hbox(14)
+	v.add_child(h)
+	map_title = Ui.lbl("", 36, Ui.TEXT, true)
+	h.add_child(map_title)
+	map_info = Ui.lbl("", 17, Ui.MUTED)
+	map_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	map_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h.add_child(map_info)
+
+
+## Seletor com setas (para listas compridas, como os mapas): < NOME >
+func _cycler(parent: Control, title: String, values: Array, names: Array, getter: Callable, setter: Callable, enabled := Callable(), on_refresh := Callable()) -> void:
+	var box := Ui.vbox(6)
+	parent.add_child(box)
+	box.add_child(Ui.lbl(title, 15, Ui.MUTED, true))
+	var row := Ui.hbox(8)
+	box.add_child(row)
+	var prev := Ui.btn("<", "secondary", 22, Vector2(64, 52))
+	var mid := Ui.btn("", "primary", 18, Vector2(0, 52))
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nxt := Ui.btn(">", "secondary", 22, Vector2(64, 52))
+	row.add_child(prev)
+	row.add_child(mid)
+	row.add_child(nxt)
+	var refresh := func():
+		var i := maxi(values.find(getter.call()), 0)
+		mid.text = "%s   %d/%d" % [names[i], i + 1, values.size()]
+		var can: bool = enabled.call() if enabled.is_valid() else true
+		prev.disabled = not can
+		nxt.disabled = not can
+		if on_refresh.is_valid():
+			on_refresh.call(values[i])
+	var step := func(d: int):
+		var i := maxi(values.find(getter.call()), 0)
+		setter.call(values[(i + d + values.size()) % values.size()])
+		refresh.call()
+	prev.pressed.connect(step.bind(-1))
+	nxt.pressed.connect(step.bind(1))
+	refresh.call()
+	_option_refreshers.append(refresh)
+
+
 func _build_pages() -> void:
 	logo = TextureRect.new()
-	logo.texture = load("res://assets/ui/logo.png")
+	logo.texture = load("res://assets/ui/logo_hd.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	Game.place(logo, Vector2(0, 0), Vector2(40, 22), Vector2(500, 228))
@@ -400,7 +490,9 @@ func _build_pages() -> void:
 	add_child(logo)
 
 	# rodape
-	var ver := Ui.lbl("v" + str(ProjectSettings.get_setting("application/config/version", "0.1")) + "   /   MAPA: " + MapData.MAP_NAME.to_upper(), 14, Ui.DIM, true)
+	var ver := Ui.lbl("", 14, Ui.DIM, true)
+	ver_label = ver
+	_update_map_labels()
 	Game.place(ver, Vector2(0, 1), Vector2(24, -36), Vector2(420, 28))
 	add_child(ver)
 	var credits := Ui.lbl("Personagens: do autor  /  Armas: Guns & Explosives (3DModelsCC0)  /  Cenario: Military Base (Zsky, CC BY 4.0)  /  Sons: Capbuu Games, Toolbox SFX (arcadeuiforge), RootsForce", 11, Ui.DIM)
@@ -515,12 +607,39 @@ func _build_bots() -> void:
 		func(): return Game.difficulty, _set_setting.bind("difficulty"))
 	_options(bots, "DURACAO", [3, 5, 8], ["MD5", "MD9", "MD15"],
 		func(): return Game.rounds_to_win, _set_setting.bind("rounds_to_win"))
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 8)
-	bots.add_child(sp)
-	var go := _big_button("COMECAR", "Modo bomba  -  plante ou desarme a C4", "play", "primary", Vector2(0, 96))
+	_cycler(bots, "MAPA", MapData.IDS, _map_short_names(),
+		func(): return Game.map_id, func(val):
+			_set_setting(val, "map_id")
+			_update_map_labels())
+	var go := _big_button("COMECAR", "", "play", "primary", Vector2(0, 84))
 	go.pressed.connect(func(): Game.start_offline_match())
 	bots.add_child(go)
+	for l in go.find_children("*", "Label", true, false):
+		map_sub = l  # o ultimo e o subtitulo
+	_update_map_labels()
+
+
+## Nomes curtos para caber nos botoes de opcao.
+func _map_short_names() -> Array:
+	var out := []
+	for id in MapData.IDS:
+		out.append(MapData.map_name(id))
+	return out
+
+
+func _update_map_labels() -> void:
+	var d := MapData.info(Game.map_id)
+	if map_sub:
+		map_sub.text = "%s (%s)  -  %s" % [MapData.map_name(Game.map_id), str(d.get("size", "")), str(d.get("desc", ""))]
+		map_sub.autowrap_mode = TextServer.AUTOWRAP_OFF
+		map_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		map_sub.clip_text = true
+	if map_img:
+		map_img.texture = _map_thumb(Game.map_id)
+		map_title.text = MapData.map_name(Game.map_id)
+		map_info.text = "%s  -  %s" % [str(d.get("size", "")), str(d.get("desc", ""))]
+	if ver_label:
+		ver_label.text = "v" + str(ProjectSettings.get_setting("application/config/version", "0.1"))
 
 
 func _build_lan() -> void:
@@ -602,7 +721,7 @@ func _build_lobby() -> void:
 		lobby_cols.append(list)
 	# configuracoes da sala
 	lobby_settings = Ui.vbox(10)
-	lobby_settings.custom_minimum_size = Vector2(400, 0)
+	lobby_settings.custom_minimum_size = Vector2(470, 0)
 	body.add_child(lobby_settings)
 	var host_ok := func() -> bool: return Net.is_host()
 	var rs_get := func(key: String, def: int) -> int: return int(Net.room_settings.get(key, def))
@@ -612,6 +731,15 @@ func _build_lobby() -> void:
 		func(val): Net.set_room_setting("difficulty", val), host_ok)
 	_options(lobby_settings, "DURACAO", [3, 5, 8], ["MD5", "MD9", "MD15"], rs_get.bind("rounds_to_win", 5),
 		func(val): Net.set_room_setting("rounds_to_win", val), host_ok)
+	lobby_thumb = TextureRect.new()
+	lobby_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lobby_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	lobby_thumb.custom_minimum_size = Vector2(0, 120)
+	lobby_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cycler(lobby_settings, "MAPA", range(MapData.IDS.size()), _map_short_names(), rs_get.bind("map", 0),
+		func(val): Net.set_room_setting("map", val), host_ok,
+		func(val): lobby_thumb.texture = _map_thumb(MapData.IDS[clampi(int(val), 0, MapData.IDS.size() - 1)]))
+	lobby_settings.add_child(lobby_thumb)
 
 	var foot := Ui.hbox(14, BoxContainer.ALIGNMENT_END)
 	v.add_child(foot)

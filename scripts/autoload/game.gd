@@ -75,12 +75,14 @@ var difficulty := 1
 var team_size := 5
 var preferred_team := -1
 var rounds_to_win := 5
+var map_id := "porto"  # ver MapData.IDS
 var quality := 1  # 0 = baixa (so sua lanterna com sombra), 1 = alta
 
 # --- partida atual ---
 var config := {}
 var roster: Array = []
 var last_message := ""
+var preloaded: Array = []  # recursos carregados na tela de abertura (ficam em cache)
 var autotest := false
 
 var _theme: Theme
@@ -92,6 +94,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	autotest = args.has("--autotest")
 	for a in args:
+		if a.begins_with("--map="):
+			map_id = a.substr(6)  # so para testes; nao e salvo
 		if a.begins_with("--team="):
 			preferred_team = int(a.substr(7))  # so para testes; nao e salvo
 
@@ -128,6 +132,9 @@ func _load_settings() -> void:
 	team_size = int(cf.get_value("game", "team_size", team_size))
 	preferred_team = int(cf.get_value("game", "team", preferred_team))
 	rounds_to_win = int(cf.get_value("game", "rounds", rounds_to_win))
+	map_id = str(cf.get_value("game", "map", map_id))
+	if not MapData.IDS.has(map_id):
+		map_id = "porto"
 	quality = int(cf.get_value("video", "quality", quality))
 
 
@@ -138,12 +145,13 @@ func save_settings() -> void:
 	cf.set_value("game", "team_size", team_size)
 	cf.set_value("game", "team", preferred_team)
 	cf.set_value("game", "rounds", rounds_to_win)
+	cf.set_value("game", "map", map_id)
 	cf.set_value("video", "quality", quality)
 	cf.save("user://settings.cfg")
 
 
 func make_config() -> Dictionary:
-	return {"team_size": team_size, "difficulty": difficulty, "rounds_to_win": rounds_to_win, "seed": randi()}
+	return {"team_size": team_size, "difficulty": difficulty, "rounds_to_win": rounds_to_win, "seed": randi(), "map": map_id}
 
 
 ## humans: Array de {"peer_id": int, "name": String, "team": int}

@@ -603,7 +603,7 @@ func _route_done() -> bool:
 func _guard_spot_for(s: String) -> Array:
 	if s == "":
 		s = "A"
-	var ents: Array = MapData.SITE_ENTRANCES[s]
+	var ents: Array = m.map.SITE_ENTRANCES[s]
 	var look: Vector3 = m.map.tpos(ents[randi() % ents.size()])
 	var pos: Vector3 = m.map.random_site_tile(s)
 	return [pos, look]
@@ -615,7 +615,7 @@ func _facing_hint() -> Vector2:
 		if c.team == Game.TEAM_DEF:
 			# defensor desarmando: olha para a entrada mais proxima dos atacantes
 			var s: String = m.bomb_site if m.bomb_site != "" else "A"
-			var ents: Array = MapData.SITE_ENTRANCES[s]
+			var ents: Array = m.map.SITE_ENTRANCES[s]
 			return _dir_to(m.map.tpos(ents[1]))
 		return _dir_to(m.bomb_pos)
 	if goal == Goal.HOLD or goal == Goal.GUARD or goal == Goal.STAGE:

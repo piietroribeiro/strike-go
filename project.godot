@@ -13,11 +13,11 @@ config_version=5
 config/name="Strike Go"
 config/description="Tiro tatico top-down 2.5D para mobile: modo bomba estilo CS, bots e multiplayer local."
 config/version="0.1.0"
-run/main_scene="res://scenes/menu.tscn"
+run/main_scene="res://scenes/splash.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 boot_splash/bg_color=Color(0.039, 0.047, 0.067, 1)
-boot_splash/image="res://assets/ui/logo.png"
-boot_splash/fullsize=false
+boot_splash/image="res://assets/ui/boot_splash.png"
+boot_splash/fullsize=true
 config/icon="res://assets/ui/icon.png"
 
 [autoload]

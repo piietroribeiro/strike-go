@@ -28,6 +28,7 @@ var btn_reload: Button
 var btn_action: Button
 var action_glyph: Glyph
 var killfeed: VBoxContainer
+var minimap: Minimap
 var prog_box: Control
 var prog_label: Label
 var prog_bar: ProgressBar
@@ -226,8 +227,14 @@ func _build_top() -> void:
 	root.add_child(btn_pause)
 
 	killfeed = Ui.vbox(6)
-	Game.place(killfeed, Vector2(1, 0), Vector2(-500, 80), Vector2(482, 240))
+	Game.place(killfeed, Vector2(1, 0), Vector2(-762, 80), Vector2(482, 240))
 	root.add_child(killfeed)
+
+	# minimapa no canto de cima a direita (abaixo dos botoes de placar/pausa)
+	minimap = Minimap.new()
+	minimap.setup(m)
+	Game.place(minimap, Vector2(1, 0), Vector2(-266, 76), Vector2(250, 204))
+	root.add_child(minimap)
 
 
 func _icon_button(kind: String) -> Button:

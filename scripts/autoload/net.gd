@@ -16,7 +16,7 @@ var lobby := {}  # peer_id -> {"name": String, "team": int}
 var found_hosts := {}  # ip -> {"name": String, "players": int, "t": float}
 var ready_peers: Array[int] = []
 var in_match := false
-var room_settings := {"team_size": 5, "difficulty": 1, "rounds_to_win": 5}
+var room_settings := {"team_size": 5, "difficulty": 1, "rounds_to_win": 5, "map": 0}
 
 var _bcast: PacketPeerUDP
 var _listen: PacketPeerUDP
@@ -61,7 +61,8 @@ func host_room() -> Error:
 	multiplayer.multiplayer_peer = peer
 	in_match = false
 	ready_peers.clear()
-	room_settings = {"team_size": Game.team_size, "difficulty": Game.difficulty, "rounds_to_win": Game.rounds_to_win}
+	room_settings = {"team_size": Game.team_size, "difficulty": Game.difficulty, "rounds_to_win": Game.rounds_to_win,
+		"map": maxi(MapData.IDS.find(Game.map_id), 0)}
 	lobby = {1: {"name": Game.player_name, "team": Game.TEAM_ATK}}
 	_bcast = PacketPeerUDP.new()
 	_bcast.set_broadcast_enabled(true)
@@ -253,6 +254,7 @@ func host_start_match() -> void:
 	cfg["team_size"] = int(room_settings["team_size"])
 	cfg["difficulty"] = int(room_settings["difficulty"])
 	cfg["rounds_to_win"] = int(room_settings["rounds_to_win"])
+	cfg["map"] = MapData.IDS[clampi(int(room_settings.get("map", 0)), 0, MapData.IDS.size() - 1)]
 	var roster := Game.build_roster(humans, int(cfg["team_size"]))
 	in_match = true
 	ready_peers.clear()

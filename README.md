@@ -11,6 +11,8 @@ Tiro tático top-down 2.5D para celular (Godot 4.8, renderer Mobile): **Polícia
 - **Botão R:** recarrega. **COMPRAR:** abre a loja no início da rodada (congelamento + 12 s).
 - **PLANTAR / DESARMAR:** aparece no bombsite (atacante com a bomba) ou perto da bomba (defensor). Fique parado até a barra encher (3 s para plantar, 5 s para desarmar).
 
+- **Minimapa** (canto de cima à direita): você é a seta verde, seus aliados são pontos da cor do time, e inimigos aparecem em vermelho só enquanto alguém do seu time os vê. A bomba plantada pisca; os terroristas também veem a bomba caída.
+
 No PC também dá para jogar com WASD + mouse (mirar apontando), R recarrega, B loja, E/Espaço plantar/desarmar, Tab placar e Esc menu.
 
 ## Modo Bomba
@@ -42,7 +44,7 @@ O coordenador de time (`team_ai.gd`) funciona como o IGL. Ele escolhe a economia
 - **Terroristas:** rush, execute, padrão (espalha, pega informação e decide o site), split, finta, lurk e troca de site no meio da rodada.
 - **Polícia:** 2-1-2, stack (lendo os últimos sites atacados), push agressivo por informação e retake. Quando está em desvantagem, segura e recua (delay).
 
-Os pontos táticos (reunião, controle, recuo, ângulos alternativos) ficam em `map_data.gd`.
+Os pontos táticos (reunião, controle, recuo, ângulos alternativos) ficam no json de cada mapa (`assets/maps/`).
 
 **Precisão (como no CS):** parado ou andando devagar, o tiro é certeiro. Correndo, ele espalha, e cada arma tem a sua penalidade (`move_inacc` em `game.gd`). Correr também faz barulho de passos, que os bots inimigos ouvem.
 
@@ -62,24 +64,55 @@ Portas usadas: **24680** (jogo, ENet/UDP) e **24681** (descoberta de salas, UDP)
 ## Estrutura
 
 ```
-scenes/menu.tscn, scenes/match.tscn
+scenes/splash.tscn (abertura), scenes/menu.tscn, scenes/match.tscn
 scripts/autoload/  game.gd (dados, armas, tema), net.gd (LAN), sfx.gd (som)
 scripts/game/      match.gd (rodadas, combate, rede, câmera), character.gd, bot_brain.gd,
-                   map_data.gd (mapa ASCII + A*), map_builder.gd, aim_cone.gd, fx.gd, defs.gd
-scripts/ui/        menu.gd, hud.gd, joystick.gd
-assets/ui/         logo e ícone
+                   map_data.gd (lê assets/maps/*.json + A*), map_builder.gd, aim_cone.gd, fx.gd, defs.gd
+scripts/ui/        splash.gd (tela de carregamento), menu.gd, hud.gd, minimap.gd, joystick.gd, map_thumbs.gd
+assets/ui/         logo, ícone, arte da abertura, imagens dos mapas (maps/<id>.jpg)
 assets/sfx/        sons gerados por tools/gen_sfx.py
 ```
 
-O mapa "Porto Neon" é um grid ASCII em `map_data.gd`: dá para editar o layout, as rotas dos bots e as posições de defesa ali mesmo.
+## Mapas
+
+Escolha o mapa em CONTRA BOTS ou, no multiplayer, na sala (quem cria a sala decide).
+
+| Mapa | Tamanho | Rotas |
+|---|---|---|
+| Porto Neon | 36 x 28 tiles (médio) | porto industrial à noite, luzes neon |
+| Vila | 48 x 40 (grande) | vilarejo no deserto: A longo com portões, passarela do meio até o A, portas do meio, túneis sinuosos até o B |
+| Medina | 50 x 40 (grande) | cidade caiada com telhados de barro: rua do mercado e rampa do A, palacete, praça do meio com a janela da polícia, apartamentos até o B |
+| Depósito | 46 x 36 (grande) | porto de carga: galpão fechado com pilares no A, pátio de contêineres no B, cais comprido na beira d'água |
+| Metrô | 44 x 32 (médio) | estação: dois trilhos com vagões e vãos em zigue-zague, plataforma no A, bilheteria com catracas no B |
+
+Os mapas novos seguem o que faz um mapa de tiro tático funcionar: três rotas (longa, meio e curta), portas e estrangulamentos, conectores entre as rotas, polícia chegando aos sites antes dos terroristas, e contorno irregular. Nenhum copia mapa de outro jogo.
+
+Cada mapa é um json em `assets/maps/<id>.json`: layout ASCII (1 tile = 2 m), pontos táticos dos bots, luzes e tema (texturas, cores, luz ambiente, tipo de objeto nas caixas, telhados).
+Legenda do layout: `#` parede, `/` parede em diagonal (o lado sólido sai dos vizinhos), `c` caixa, `k` contêiner (bloqueia a visão), `r` vagão de metrô (bloqueia a visão), `v` carro abandonado (cobertura baixa), `A`/`B` bombsites, `T`/`D` spawns, `.` chão.
+Com `"roofs": true` no tema, o miolo dos blocos de parede sobe como telhado, em alturas diferentes (parece um casario visto de cima).
+Todos seguem a mesma orientação, que a IA usa: polícia em cima, terroristas embaixo, A à esquerda, B à direita.
+
+- `tools/maps/canvas.py` é a ferramenta de desenho: começa tudo sólido e escava ruas (retângulos, polígonos e ruas com largura, inclusive na diagonal); no fim chanfra os cantos com paredes em diagonal.
+- `tools/maps/designs.py` desenha Vila, Medina, Depósito e Metrô e grava os json (`designs.py preview <pasta>` gera prévias com grade numerada).
+- `tools/maps/check_maps.py` confere cada mapa (linhas do mesmo tamanho, borda fechada, diagonais válidas, todos os pontos táticos em chão alcançável) e gera uma prévia PNG com os pontos.
+- Imagem de cada mapa (aparece na escolha de mapa): `Godot --path . -- --mapthumbs` monta os mapas e salva as vistas em `user://mapthumbs/`; depois `python tools/maps/import_thumbs.py` copia para `assets/ui/maps/`. Refaça sempre que mudar um mapa.
+- Para testar um mapa: `-- --autotest --map=medina`.
 
 ## Teste automático
+
+A tela de carregamento abre primeiro (arte, logo animado e barra; carrega menu, personagens e partida em segundo plano). `-- --splashshot` salva uma captura dela.
 
 `Godot --path . -- --autotest [--shots=3,10,22,40]` inicia uma partida 5x5 em que o jogador também é controlado por bot, salva screenshots em `user://autotest/` e fecha sozinho.
 
 ## Texturas do mapa
 
-Geradas por `tools/gen_textures.py` (originais): concreto com juntas e rachaduras, chapa xadrez nos bombsites, asfalto nos spawns, paineis de concreto nas paredes, grade metalica no topo, faixa de perigo e linhas pintadas. Todas repetem sem emenda e tem normal map. Sombras de contato junto a paredes e caixas sao faixas em degrade (sem custo de luz).
+Geradas por `tools/gen_textures.py` (originais): concreto com juntas e rachaduras, chapa xadrez nos bombsites, asfalto nos spawns, paineis de concreto nas paredes, grade metalica no topo, faixa de perigo e linhas pintadas. Todas repetem sem emenda e tem normal map.
+Os mapas novos usam as de `tools/gen_textures_maps.py`: pátio de concreto com óleo, chapa ondulada com ferrugem, azulejo e piso de estação, areia com pedrinhas, blocos de arenito, reboco caiado com barra azul, paralelepípedos, praça de pedras, telhas de barro e laje com piche.
+
+Objetos próprios (`assets/props/custom/*.glb`, low-poly, modelados por `tools/blender/build_props.py`): vagão de metrô, máquinas de refrigerante e de bilhete, banco, lixeira, barraca de feira, potes de barro, carro abandonado, pallet com tambores, palmeira em canteiro e carroça.
+```
+blender -b -P tools/blender/build_props.py -- assets/props/custom
+``` Sombras de contato junto a paredes e caixas sao faixas em degrade (sem custo de luz).
 
 ## Armas e granadas
 

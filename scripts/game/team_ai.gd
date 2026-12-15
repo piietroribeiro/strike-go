@@ -257,12 +257,12 @@ func _plan_attack() -> void:
 		if slot == lurker:
 			b.role = "lurk"
 			b.quiet = true
-			var ls: Dictionary = MapData.STAGING[_other(site)]["lane"]
+			var ls: Dictionary = m.map.STAGING[_other(site)]["lane"]
 			b.order_stage(_p(ls["at"]), m.map.tpos(ls["look"]), site)
 			continue
 		if fakers.has(slot):
 			b.role = "fake"
-			var fs: Dictionary = MapData.STAGING[fake_site]["lane" if fakers.find(slot) == 0 else "mid"]
+			var fs: Dictionary = m.map.STAGING[fake_site]["lane" if fakers.find(slot) == 0 else "mid"]
 			var pts: Array[Vector3] = [_p(fs["at"]), _p(fs["entry"][0], 0.3)]
 			b.order_route(pts, fake_site, 0.0)
 			b.route_end_hold = true
@@ -273,9 +273,9 @@ func _plan_attack() -> void:
 				b.order_route(_entry_route(site, "mid" if (i % 2 == 0) else "lane"), site, randf_range(0.0, 0.6))
 			Atk.DEFAULT:
 				b.role = "default"
-				var spot: Array = MapData.CONTROL[(i + (2 if b.c.has_bomb else 0)) % MapData.CONTROL.size()]
+				var spot: Array = m.map.CONTROL[(i + (2 if b.c.has_bomb else 0)) % m.map.CONTROL.size()]
 				if b.c.has_bomb:
-					spot = MapData.CONTROL[2]  # bomba fica no meio, protegida
+					spot = m.map.CONTROL[2]  # bomba fica no meio, protegida
 				b.order_hold(_p(spot[0]), m.map.tpos(spot[1]), "ctrl")
 			Atk.SPLIT:
 				b.role = "split"
@@ -305,13 +305,13 @@ func _plan_attack() -> void:
 
 
 func _stage(b: BotBrain, acc: String) -> void:
-	var st: Dictionary = MapData.STAGING[site][acc]
+	var st: Dictionary = m.map.STAGING[site][acc]
 	access[b.c.slot] = acc
 	b.order_stage(_p(st["at"], 0.7), m.map.tpos(st["look"]), site)
 
 
 func _entry_route(s: String, acc: String, from_staging := true) -> Array[Vector3]:
-	var st: Dictionary = MapData.STAGING[s][acc]
+	var st: Dictionary = m.map.STAGING[s][acc]
 	var pts: Array[Vector3] = []
 	if from_staging:
 		pts.append(_p(st["at"]))
@@ -325,7 +325,7 @@ func _closest_access(c: Character, s: String) -> String:
 	var best := "mid"
 	var bd := INF
 	for acc in ["lane", "mid", "ct"]:
-		var d: float = c.position.distance_to(m.map.tpos(MapData.STAGING[s][acc]["at"]))
+		var d: float = c.position.distance_to(m.map.tpos(m.map.STAGING[s][acc]["at"]))
 		if d < bd:
 			bd = d
 			best = acc
@@ -350,7 +350,7 @@ func _go(text: String) -> void:
 ## Granadas da entrada: fumaca no lado da policia, flash e molotov dentro do site.
 func _execute_utility(s: String) -> void:
 	var center: Vector3 = m.map.site_center[s]
-	var ct_side: Vector3 = m.map.tpos(MapData.FALLBACK[s][0])
+	var ct_side: Vector3 = m.map.tpos(m.map.FALLBACK[s][0])
 	var smoke_at := center.lerp(ct_side, 0.55)
 	var did := {}
 	for b in _bots(ATK):
@@ -398,7 +398,7 @@ func _tick_attack() -> void:
 						if b.c.slot != lurker:
 							var acc := _closest_access(b.c, site)
 							access[b.c.slot] = acc
-							var st: Dictionary = MapData.STAGING[site][acc]
+							var st: Dictionary = m.map.STAGING[site][acc]
 							b.order_stage(_p(st["at"], 0.7), m.map.tpos(st["look"]), site)
 					stage = 1
 					stage_t = 0.0
@@ -458,10 +458,10 @@ func _tick_attack() -> void:
 		if lb and lb.c.alive and lb.goal == BotBrain.Goal.STAGE:
 			var os := _other(site)
 			var pts: Array[Vector3] = []
-			for v in MapData.STAGING[os]["lane"]["entry"]:
+			for v in m.map.STAGING[os]["lane"]["entry"]:
 				pts.append(_p(v, 0.3))
-			pts.append(_p(Vector2(17.5, 4)))
-			pts.append(_p(MapData.FALLBACK[site][0]))
+			pts.append(_p(m.map.MID_CT + Vector2(0, -0.5)))
+			pts.append(_p(m.map.FALLBACK[site][0]))
 			pts.append(m.map.random_site_tile(site))
 			lb.order_route(pts, site, 0.0)
 	# fakers: depois da entrada principal, seguem para o site da bomba pelo caminho dos rotacionadores
@@ -469,7 +469,7 @@ func _tick_attack() -> void:
 		for f in fakers:
 			var fb: BotBrain = m.brains.get(f)
 			if fb and fb.c.alive and fb.goal == BotBrain.Goal.HOLD and fb.hold_area == "fake":
-				var pts2: Array[Vector3] = [_p(Vector2(17.5, 5)), _p(MapData.FALLBACK[site][0]), m.map.random_site_tile(site)]
+				var pts2: Array[Vector3] = [_p(m.map.MID_CT + Vector2(0, 0.5)), _p(m.map.FALLBACK[site][0]), m.map.random_site_tile(site)]
 				fb.order_route(pts2, site, randf_range(0.0, 2.0))
 	_fetch_bomb()
 
@@ -477,7 +477,7 @@ func _tick_attack() -> void:
 func _relurk() -> void:
 	var lb: BotBrain = m.brains.get(lurker)
 	if lb and lb.c.alive:
-		var ls: Dictionary = MapData.STAGING[_other(site)]["lane"]
+		var ls: Dictionary = m.map.STAGING[_other(site)]["lane"]
 		lb.order_stage(_p(ls["at"]), m.map.tpos(ls["look"]), site)
 
 
@@ -559,7 +559,7 @@ func _plan_defense() -> void:
 			if b.hold_area == "MID":
 				pick = b
 		var area2: String = pick.hold_area
-		var opts: Array = MapData.AGGRO[area2]
+		var opts: Array = m.map.AGGRO[area2]
 		var a: Array = opts[randi() % opts.size()]
 		aggro_slot = pick.c.slot
 		aggro_until = randf_range(14.0, 22.0)
@@ -578,9 +578,9 @@ func _plan_defense() -> void:
 
 
 func _pick_hold(area: String, used: Array) -> Array:
-	var opts: Array = MapData.HOLDS[area].duplicate()
-	if MapData.OFF_ANGLES.has(area) and randf() < 0.4:
-		opts = MapData.OFF_ANGLES[area].duplicate() + opts  # angulo pouco obvio primeiro
+	var opts: Array = m.map.HOLDS[area].duplicate()
+	if m.map.OFF_ANGLES.has(area) and randf() < 0.4:
+		opts = m.map.OFF_ANGLES[area].duplicate() + opts  # angulo pouco obvio primeiro
 	for o in opts:
 		if not used.has(o[0]):
 			used.append(o[0])
@@ -626,7 +626,7 @@ func _tick_defense() -> void:
 			_site_hit(best_s, best_th)
 	# reagrupados no recuo: voltam juntos para o site
 	if falling_back and hit_site != "":
-		var fb: Vector3 = m.map.tpos(MapData.FALLBACK[hit_site][0])
+		var fb: Vector3 = m.map.tpos(m.map.FALLBACK[hit_site][0])
 		var at := 0
 		for b in bots:
 			if b.c.position.distance_to(fb) < 4.0:
@@ -659,7 +659,7 @@ func _site_hit(s: String, th: int) -> void:
 		# delay/retake: quem esta no site recua para o ponto de reagrupamento, o resto vem para la
 		falling_back = true
 		regroup_t = t
-		var fb: Array = MapData.FALLBACK[s]
+		var fb: Array = m.map.FALLBACK[s]
 		for b in bots:
 			b.order_hold(_p(fb[0], 1.0), m.map.tpos(fb[1]), s)
 		if def == Def.RETAKE:
@@ -689,7 +689,7 @@ func _tick_retake(bots: Array[BotBrain]) -> void:
 				b.order_defuse()
 		return
 	# reune no ponto de reagrupamento e entra junto (ou vai direto se o tempo apertar / estiver sozinho)
-	var fb: Array = MapData.FALLBACK[m.bomb_site if m.bomb_site != "" else "A"]
+	var fb: Array = m.map.FALLBACK[m.bomb_site if m.bomb_site != "" else "A"]
 	var fp: Vector3 = m.map.tpos(fb[0])
 	var at := 0
 	for b in bots:

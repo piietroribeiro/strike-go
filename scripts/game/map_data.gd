@@ -1,121 +1,33 @@
 class_name MapData
 extends RefCounted
-## Mapa "Porto Neon": grid ASCII + navegacao A* + pontos taticos para os bots.
-## Legenda: # parede | c caixa | A/B bombsite | T spawn atacante | D spawn defensor | . chao
+## Mapa: grid ASCII + navegacao A* + pontos taticos para os bots, lido de assets/maps/<id>.json.
+## Legenda: # parede | / parede em diagonal (meio tile; o lado solido sai dos vizinhos) | c caixa
+##          k conteiner (alto) | r vagao (alto) | v carro (baixo)
+##          A/B bombsite | T spawn atacante | D spawn defensor | . chao
+## Todos os mapas seguem a mesma orientacao: policia em cima, terroristas embaixo, A a esquerda, B a direita.
+## Coordenadas dos pontos sao de tile (aceitam .5). Ferramenta: tools/maps/check_maps.py (valida e gera previa).
 
 const TILE := 2.0
 const NAV_RES := 2  # celulas de navegacao por tile
-const MAP_NAME := "PORTO NEON"
+const IDS := ["porto", "vila", "medina", "deposito", "metro"]
+const TALL := "#kr/"  # bloqueiam visao e tiro em toda a altura
+const SOLID := "#ckrv/"
 
-const LAYOUT := [
-	"####################################",
-	"#...........#..........#...........#",
-	"#.AAAAAA.c..#..DDDDDD..#..c.BBBBBB.#",
-	"#.AAcAAA....#..DDDDDD..#....BBBcBB.#",
-	"#.AAAAAA..c.#..........#.c..BBBBBB.#",
-	"#.AAAAcA.......c....c.......BcBBBB.#",
-	"#.AAAAAA...................BBBBBB..#",
-	"#...........##........##...........#",
-	"#..cc.......#..........#.......cc..#",
-	"#...........#..........#...........#",
-	"#...####..######....######..####...#",
-	"#...#.........#......#.........#...#",
-	"#...#..##.....#......#.....##..#...#",
-	"#...#..##..c..#..cc..#..c..##..#...#",
-	"#...#....c................c....#...#",
-	"#...#..........................#...#",
-	"#...#.##....###......###....##.#...#",
-	"#...#.##......#..##..#......##.#...#",
-	"#...#.........#......#.........#...#",
-	"#...####..######....######..####...#",
-	"#..................................#",
-	"#...c......##..........##......c...#",
-	"#..........##..........##..........#",
-	"#..............TTTTTT..............#",
-	"#.....c........TTTTTT........c.....#",
-	"#..............TTTTTT..............#",
-	"#..................................#",
-	"####################################",
-]
+static var _info_cache := {}
 
-## Rotas dos atacantes (coordenadas de tile, aceitam .5) ate cada bombsite.
-const ROUTES := {
-	"A": [
-		[Vector2(2, 20), Vector2(2, 10), Vector2(3, 6)],
-		[Vector2(8.5, 20), Vector2(8.5, 15), Vector2(8.5, 10), Vector2(6, 7)],
-		[Vector2(17.5, 20), Vector2(17.5, 15), Vector2(12, 14.5), Vector2(8.5, 10), Vector2(5, 6)],
-	],
-	"B": [
-		[Vector2(33, 20), Vector2(33, 10), Vector2(32, 6)],
-		[Vector2(26.5, 20), Vector2(26.5, 15), Vector2(26.5, 10), Vector2(29, 7)],
-		[Vector2(17.5, 20), Vector2(17.5, 15), Vector2(23, 14.5), Vector2(26.5, 10), Vector2(30, 6)],
-	],
-}
-
-## Posicoes de defesa: [posicao, ponto para onde olhar]
-const HOLDS := {
-	"A": [[Vector2(3, 4), Vector2(2, 10)], [Vector2(9, 6), Vector2(8.5, 10)], [Vector2(6, 1), Vector2(5, 8)],
-		[Vector2(10, 8), Vector2(8.5, 12)]],
-	"B": [[Vector2(32, 4), Vector2(33, 10)], [Vector2(26, 6), Vector2(26.5, 10)], [Vector2(29, 1), Vector2(30, 8)],
-		[Vector2(25, 8), Vector2(26.5, 12)]],
-	"MID": [[Vector2(17, 7), Vector2(17.5, 13)], [Vector2(15, 3), Vector2(17.5, 10)], [Vector2(20, 3), Vector2(17.5, 10)]],
-}
-
-## Por onde os defensores chegam em cada site (para os atacantes vigiarem).
-const SITE_ENTRANCES := {
-	"A": [Vector2(12, 5.5), Vector2(8.5, 10), Vector2(2, 10)],
-	"B": [Vector2(23, 5.5), Vector2(26.5, 10), Vector2(33, 10)],
-}
-
-## Pontos de reuniao dos atacantes antes de entrar num site, por acesso:
-## "lane" = corredor lateral, "mid" = meio do lado do site, "ct" = pelo meio ate o spawn da policia.
-## Cada um: {"at": ponto de espera, "look": para onde vigiar, "entry": caminho ate o site}
-const STAGING := {
-	"A": {
-		"lane": {"at": Vector2(2, 13), "look": Vector2(2, 9), "entry": [Vector2(2, 10), Vector2(3, 6)]},
-		"mid": {"at": Vector2(10, 12), "look": Vector2(8.5, 9), "entry": [Vector2(8.5, 10), Vector2(6, 7)]},
-		"ct": {"at": Vector2(17.5, 12), "look": Vector2(17.5, 8), "entry": [Vector2(17.5, 9), Vector2(13, 5.5), Vector2(8, 5)]},
-	},
-	"B": {
-		"lane": {"at": Vector2(33, 13), "look": Vector2(33, 9), "entry": [Vector2(33, 10), Vector2(32, 6)]},
-		"mid": {"at": Vector2(25, 12), "look": Vector2(26.5, 9), "entry": [Vector2(26.5, 10), Vector2(29, 7)]},
-		"ct": {"at": Vector2(17.5, 12), "look": Vector2(17.5, 8), "entry": [Vector2(17.5, 9), Vector2(22, 5.5), Vector2(27, 5)]},
-	},
-}
-
-## Posicoes de controle do mapa para o "padrao" (default) dos atacantes: [posicao, para onde olhar]
-const CONTROL := [
-	[Vector2(2, 15), Vector2(2, 10)], [Vector2(10, 15), Vector2(8.5, 10)], [Vector2(17.5, 14), Vector2(17.5, 10)],
-	[Vector2(25, 15), Vector2(26.5, 10)], [Vector2(33, 15), Vector2(33, 10)],
-]
-
-## Push agressivo da policia para pegar informacao: [posicao, para onde olhar]
-const AGGRO := {
-	"A": [[Vector2(2, 12), Vector2(2, 18)], [Vector2(9, 12), Vector2(9, 18)]],
-	"B": [[Vector2(33, 12), Vector2(33, 18)], [Vector2(26, 12), Vector2(26, 18)]],
-	"MID": [[Vector2(17.5, 12), Vector2(17.5, 18)]],
-}
-
-## Onde a policia recua e se reagrupa para retomar o site: [posicao, para onde olhar]
-const FALLBACK := {
-	"A": [Vector2(14, 4), Vector2(7, 5)],
-	"B": [Vector2(21, 4), Vector2(28, 5)],
-}
-
-## Angulos alternativos (off-angles) dentro dos sites: [posicao, para onde olhar]
-const OFF_ANGLES := {
-	"A": [[Vector2(1, 1), Vector2(3, 9)], [Vector2(10, 3), Vector2(8.5, 10)], [Vector2(11, 1), Vector2(5, 9)]],
-	"B": [[Vector2(34, 1), Vector2(32, 9)], [Vector2(25, 3), Vector2(26.5, 10)], [Vector2(24, 1), Vector2(30, 9)]],
-}
-
-## Luzes decorativas: [tile, cor]
-const LAMPS := [
-	[Vector2(4.5, 4.5), Color(1.0, 0.8, 0.35)], [Vector2(30.5, 4.5), Color(0.35, 0.9, 1.0)],
-	[Vector2(17.5, 2.5), Color(0.4, 0.6, 1.0)], [Vector2(17.5, 24), Color(1.0, 0.55, 0.25)],
-	[Vector2(17.5, 15), Color(1.0, 0.25, 0.3)], [Vector2(2, 15), Color(0.6, 1.0, 0.5)],
-	[Vector2(33, 15), Color(0.9, 0.4, 1.0)], [Vector2(9, 21), Color(1.0, 0.75, 0.3)],
-	[Vector2(26, 21), Color(1.0, 0.75, 0.3)],
-]
+var id := "porto"
+var MAP_NAME := ""
+var theme := {}
+## Pontos taticos (ver assets/maps/porto.json para a descricao de cada um)
+var SITE_ENTRANCES := {}
+var STAGING := {}
+var CONTROL := []
+var AGGRO := {}
+var FALLBACK := {}
+var OFF_ANGLES := {}
+var HOLDS := {}
+var LAMPS := []
+var MID_CT := Vector2.ZERO
 
 var rows: PackedStringArray
 var w := 0
@@ -126,8 +38,27 @@ var site_center := {}
 var astar: AStarGrid2D
 
 
-func _init() -> void:
-	rows = PackedStringArray(LAYOUT)
+func _init(map_id := "porto") -> void:
+	var d := MapData.info(map_id)
+	if d.is_empty():
+		map_id = "porto"
+		d = MapData.info(map_id)
+	id = map_id
+	MAP_NAME = str(d.get("name", map_id)).to_upper()
+	theme = d.get("theme", {})
+	SITE_ENTRANCES = _vec(d["site_entrances"])
+	STAGING = _vec(d["staging"])
+	CONTROL = _vec(d["control"])
+	AGGRO = _vec(d["aggro"])
+	FALLBACK = _vec(d["fallback"])
+	OFF_ANGLES = _vec(d["off_angles"])
+	HOLDS = _vec(d["holds"])
+	MID_CT = _vec(d["mid_ct"])
+	LAMPS = []
+	for l in d.get("lamps", []):
+		var c: Array = l[1]
+		LAMPS.append([_vec(l[0]), Color(float(c[0]), float(c[1]), float(c[2]))])
+	rows = PackedStringArray(d["layout"])
 	h = rows.size()
 	w = rows[0].length()
 	for y in h:
@@ -166,8 +97,7 @@ func is_crate(x: int, y: int) -> bool:
 
 
 func is_solid(x: int, y: int) -> bool:
-	var c := char_at(x, y)
-	return c == "#" or c == "c"
+	return SOLID.contains(char_at(x, y))
 
 
 func tile_center(t: Vector2i) -> Vector3:
@@ -269,3 +199,59 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 func is_walkable_world(p: Vector3) -> bool:
 	var t := world_to_tile(p)
 	return not is_solid(t.x, t.y)
+
+
+## Le o mapa (com cache): nome, tamanho, descricao, layout e pontos. {} se nao existir.
+static func info(map_id: String) -> Dictionary:
+	if _info_cache.has(map_id):
+		return _info_cache[map_id]
+	var path := "res://assets/maps/%s.json" % map_id
+	var d := {}
+	if FileAccess.file_exists(path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary:
+			d = parsed
+	_info_cache[map_id] = d
+	return d
+
+
+static func map_name(map_id: String) -> String:
+	return str(MapData.info(map_id).get("name", map_id)).to_upper()
+
+
+## [x, y] -> Vector2 (recursivo em listas e dicionarios).
+static func _vec(v: Variant) -> Variant:
+	if v is Array:
+		var a: Array = v
+		if a.size() == 2 and (a[0] is float or a[0] is int) and (a[1] is float or a[1] is int):
+			return Vector2(float(a[0]), float(a[1]))
+		var out := []
+		for e in a:
+			out.append(_vec(e))
+		return out
+	if v is Dictionary:
+		var o := {}
+		for k in v:
+			o[k] = _vec(v[k])
+		return o
+	return v
+
+
+## Cor do tema do mapa (lista [r, g, b] no json) ou o padrao.
+func theme_color(key: String, def: Color) -> Color:
+	var v = theme.get(key)
+	if v is Array and v.size() >= 3:
+		return Color(float(v[0]), float(v[1]), float(v[2]))
+	return def
+
+
+func theme_f(key: String, def: float) -> float:
+	return float(theme.get(key, def))
+
+
+func theme_s(key: String, def: String) -> String:
+	return str(theme.get(key, def))
+
+
+func is_tall(x: int, y: int) -> bool:
+	return TALL.contains(char_at(x, y))

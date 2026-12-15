@@ -84,7 +84,7 @@ func _ready() -> void:
 	rounds_to_win = int(Game.config.get("rounds_to_win", 5))
 	if Game.config.has("seed"):
 		seed(int(Game.config["seed"]) + (0 if is_server else 7))
-	map = MapData.new()
+	map = MapData.new(str(Game.config.get("map", "porto")))
 	_setup_environment()
 	MapBuilder.build(self, map)
 
@@ -155,10 +155,10 @@ func _exit_tree() -> void:
 func _setup_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.025, 0.035)
+	env.background_color = map.theme_color("background", Color(0.02, 0.025, 0.035))
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.5, 0.52, 0.6)
-	env.ambient_light_energy = 0.46
+	env.ambient_light_color = map.theme_color("ambient", Color(0.5, 0.52, 0.6))
+	env.ambient_light_energy = map.theme_f("ambient_energy", 0.46)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.05
 	env.glow_enabled = true
@@ -170,8 +170,8 @@ func _setup_environment() -> void:
 	add_child(we)
 	# luz direcional fraca so para dar volume (sem sombras = barato)
 	var moon := DirectionalLight3D.new()
-	moon.light_color = Color(0.7, 0.74, 0.9)
-	moon.light_energy = 0.34
+	moon.light_color = map.theme_color("moon", Color(0.7, 0.74, 0.9))
+	moon.light_energy = map.theme_f("moon_energy", 0.34)
 	moon.rotation_degrees = Vector3(-62, 28, 0)
 	moon.shadow_enabled = false
 	add_child(moon)
