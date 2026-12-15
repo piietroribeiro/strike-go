@@ -1,0 +1,93 @@
+# Gera um IPA sem assinatura para instalar pelo AltStore (o AltStore assina na instalacao).
+# Roda a cada push na main ou manualmente (Actions > Build iOS IPA > Run workflow).
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_TAG: "4.8-stable"
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache do Godot e templates
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/Library/Application Support/Godot/export_templates
+          key: godot-${{ env.GODOT_TAG }}-ios
+
+      - name: Baixar Godot e template iOS
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p ~/godot && cd ~/godot
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_macos.arm64.zip"
+          unzip -q godot.zip && rm godot.zip
+          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
+          unzip -q templates.tpz "templates/ios.zip" "templates/version.txt"
+          rm templates.tpz
+          VER=$(cat templates/version.txt)
+          DEST="$HOME/Library/Application Support/Godot/export_templates/$VER"
+          mkdir -p "$DEST"
+          mv templates/ios.zip templates/version.txt "$DEST/"
+          ls -la "$DEST"
+
+      - name: Localizar o Godot
+        run: |
+          APP=$(ls -d ~/godot/*.app | head -n1)
+          echo "GODOT=$APP/Contents/MacOS/Godot" >> $GITHUB_ENV
+
+      - name: Importar assets
+        run: |
+          "$GODOT" --headless --import --path . || true
+          "$GODOT" --headless --import --path . 2>&1 | tail -n 20 || true
+
+      - name: Exportar projeto Xcode
+        run: |
+          mkdir -p build/ios
+          "$GODOT" --headless --path . --export-release "iOS" build/ios/StrikeGo.ipa 2>&1 | tee export.log
+          ls -la build/ios
+          test -d build/ios/StrikeGo.xcodeproj
+
+      - name: Compilar sem assinatura
+        run: |
+          set -o pipefail
+          xcodebuild -project build/ios/StrikeGo.xcodeproj -scheme StrikeGo -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/StrikeGo.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            | tail -n 60
+
+      - name: Empacotar IPA
+        run: |
+          set -e
+          mkdir -p ipa/Payload
+          cp -R build/StrikeGo.xcarchive/Products/Applications/*.app ipa/Payload/
+          cd ipa && zip -qry ../StrikeGo.ipa Payload && cd ..
+          ls -la StrikeGo.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StrikeGo-ipa
+          path: StrikeGo.ipa
+
+      - name: Publicar na pagina de Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" StrikeGo.ipa --title "Strike Go iOS ${TAG}" \
+            --notes "IPA sem assinatura para instalar pelo AltStore. Commit ${GITHUB_SHA::7}." --target "$GITHUB_SHA"

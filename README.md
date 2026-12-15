@@ -1,0 +1,78 @@
+# Strike Go
+
+Tiro tático top-down 2.5D para celular (Godot 4.8, renderer Mobile): **Polícia x Terroristas** no modo Bomba estilo CS.
+
+## Como jogar
+
+- **Lado esquerdo da tela:** encoste e arraste para andar (joystick invisível).
+- **Lado direito da tela:** encoste e arraste para mirar. Quando você solta, a mira acompanha a direção em que você anda.
+- **Tiro automático:** o personagem atira sozinho quando um inimigo entra na **zona vermelha** do cone de mira, está no alcance e não há parede no caminho.
+- **Cone claro:** é a sua lanterna/visão. Inimigos só aparecem quando você ou um aliado os enxerga. Inimigo atirando fora da visão aparece como um anel vermelho no chão.
+- **Botão R:** recarrega. **COMPRAR:** abre a loja no início da rodada (congelamento + 12 s).
+- **PLANTAR / DESARMAR:** aparece no bombsite (atacante com a bomba) ou perto da bomba (defensor). Fique parado até a barra encher (3 s para plantar, 5 s para desarmar).
+
+No PC também dá para jogar com WASD + mouse (mirar apontando), R recarrega, B loja, E/Espaço plantar/desarmar, Tab placar e Esc menu.
+
+## Modo Bomba
+
+- Terroristas (atacam com a C4) x Polícia (defende), 3x3 ou 5x5, completando as vagas com bots.
+- Atacantes vencem eliminando a defesa ou explodindo a bomba (35 s). Defensores vencem eliminando o ataque antes do plantio, desarmando ou se o tempo acabar.
+- Economia: $800 inicial, vitória $3250, derrota $1900 (+$500 por derrota seguida), recompensa por abate de acordo com a arma, +$300 ao plantar. Quem morre perde a arma comprada.
+- Armas: Pistola (grátis), SMG, Escopeta, Fuzil, Sniper e Colete.
+
+## Assets
+
+Armas, props e sons vêm de pacotes gratuitos do itch.io; autores e licenças estão em [CREDITS.md](CREDITS.md).
+
+O policial e o terrorista são do próprio projeto: o script `tools/blender/build_characters.py` modela, cria o esqueleto e as animações (`idle`, `walk`, `run`) e exporta `assets/characters/police.glb` e `terror.glb`. Para gerar de novo:
+
+```
+blender -b -P tools/blender/build_characters.py -- assets/characters
+```
+
+No jogo, `scripts/game/char_model.gd` mistura as animações pela velocidade e usa IK nos braços para segurar a arma.
+
+## Bots
+
+Os bots usam as mesmas regras de mira e tiro automático do jogador. Eles têm tempo de reação, velocidade de giro e erro de mira conforme a dificuldade.
+
+Cada bot (`bot_brain.gd`) para para atirar e dá um passo lateral entre as rajadas (counter-strafe). Ele volta para a cobertura para recarregar, troca a kill de um aliado e segura o ângulo sem sair correndo.
+
+O coordenador de time (`team_ai.gd`) funciona como o IGL. Ele escolhe a economia (pistol, eco, force, full) e a tática de cada rodada, e anuncia as chamadas no rádio do time:
+- **Terroristas:** rush, execute, padrão (espalha, pega informação e decide o site), split, finta, lurk e troca de site no meio da rodada.
+- **Polícia:** 2-1-2, stack (lendo os últimos sites atacados), push agressivo por informação e retake. Quando está em desvantagem, segura e recua (delay).
+
+Os pontos táticos (reunião, controle, recuo, ângulos alternativos) ficam em `map_data.gd`.
+
+**Precisão (como no CS):** parado ou andando devagar, o tiro é certeiro. Correndo, ele espalha, e cada arma tem a sua penalidade (`move_inacc` em `game.gd`). Correr também faz barulho de passos, que os bots inimigos ouvem.
+
+## Multiplayer local (Wi-Fi)
+
+Um jogador toca em **CRIAR SALA**. Os outros, na mesma rede, veem a sala na lista (descoberta automática por broadcast UDP) ou digitam o IP mostrado no lobby. O anfitrião escolhe o tamanho dos times, a dificuldade dos bots e o número de rodadas, e então inicia a partida. Se alguém sair durante a partida, um bot assume o personagem.
+
+Portas usadas: **24680** (jogo, ENet/UDP) e **24681** (descoberta de salas, UDP).
+
+## Exportar para Android
+
+1. No Godot: Editor > Gerenciar Modelos de Exportação (instale os templates 4.8) e configure o Android SDK.
+2. Projeto > Exportar > Adicionar > Android.
+3. Em **Permissions**, marque: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` e `CHANGE_WIFI_MULTICAST_STATE`. Sem elas o multiplayer local não funciona.
+4. A orientação já vem configurada como paisagem (sensor) e o ícone é `assets/ui/icon.png`.
+
+## Estrutura
+
+```
+scenes/menu.tscn, scenes/match.tscn
+scripts/autoload/  game.gd (dados, armas, tema), net.gd (LAN), sfx.gd (som)
+scripts/game/      match.gd (rodadas, combate, rede, câmera), character.gd, bot_brain.gd,
+                   map_data.gd (mapa ASCII + A*), map_builder.gd, aim_cone.gd, fx.gd, defs.gd
+scripts/ui/        menu.gd, hud.gd, joystick.gd
+assets/ui/         logo e ícone
+assets/sfx/        sons gerados por tools/gen_sfx.py
+```
+
+O mapa "Porto Neon" é um grid ASCII em `map_data.gd`: dá para editar o layout, as rotas dos bots e as posições de defesa ali mesmo.
+
+## Teste automático
+
+`Godot --path . -- --autotest [--shots=3,10,22,40]` inicia uma partida 5x5 em que o jogador também é controlado por bot, salva screenshots em `user://autotest/` e fecha sozinho.

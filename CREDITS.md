@@ -1,0 +1,22 @@
+# Créditos dos assets
+
+Todos baixados do itch.io em dezembro de 2026.
+
+## Modelos 3D
+
+| Asset | Autor | Licença | Uso no jogo |
+|---|---|---|---|
+| Policial e terrorista | Próprios do projeto | — | Modelados, rigados e animados em código no Blender por `tools/blender/build_characters.py` (`assets/characters/*.glb`) |
+| [Free CC0 Guns & Explosives Pack](https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack) | 3DModelsCC0 | CC0 | Armas e C4 (`assets/weapons/`) |
+| [Low Poly Military Base Pack](https://zsky2000.itch.io/military-base-pack) | Zsky (@Zsky_01) | **CC BY 4.0, atribuição obrigatória** | Caixas, barris (`assets/props/`) |
+
+## Sons
+
+| Asset | Autor | Licença | Uso no jogo |
+|---|---|---|---|
+| [High-Quality Gun Sound Effects Pack](https://capbuugames.itch.io/high-quality-gun-sound-effects-pack) | Capbuu Games | Gratuito, sem licença declarada | Tiros de pistola, SMG, fuzil, escopeta, sniper |
+| [Toolbox SFX: Free Starter](https://arcadeuiforge.itch.io/toolbox-sfx) | arcadeuiforge | Uso comercial livre, crédito apreciado, não revender o pack | Recarga, impactos, passos, interface, C4 |
+| [20 Free Explosion Sounds](https://roots-force.itch.io/20-free-explosion-sounds) | RootsForce | Gratuito, sem licença declarada | Explosão da C4 |
+
+O som de "arma vazia" continua sintetizado (`tools/gen_sfx.py`).
+Os sons foram cortados, convertidos para mono e normalizados por `make_sfx.py`.
