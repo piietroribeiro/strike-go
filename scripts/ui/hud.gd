@@ -37,6 +37,9 @@ var hitmark: Glyph
 var hint: Label
 var radio_box: VBoxContainer
 var nade_btns := {}  # tipo -> {"button", "icon", "count"}
+var nade_hint: Label
+var _nade_hint_t := 0.0
+var _nade_mouse_btn := false  # mira comecou clicando num botao com o mouse
 var flash_rect: ColorRect
 var _flash_tw: Tween
 
@@ -507,7 +510,6 @@ func _build_nades() -> void:
 	for t in Game.NADE_ORDER:
 		var b := Ui.btn("", "secondary", 16, Vector2(76, 62))
 		Game.place(b, Vector2(1, 1), Vector2(-100, -294 - i * 70), Vector2(80, 64))
-		b.pressed.connect(func(): m.request_throw(t))
 		b.visible = false
 		var tr := TextureRect.new()
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -523,12 +525,75 @@ func _build_nades() -> void:
 		root.add_child(b)
 		nade_btns[t] = {"button": b, "icon": tr, "count": cl}
 		i += 1
+	nade_hint = Ui.lbl("", 20, Ui.TEXT, true)
+	nade_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nade_hint.add_theme_constant_override("outline_size", 6)
+	nade_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	nade_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Game.place(nade_hint, Vector2(0.5, 0), Vector2(-400, 118), Vector2(800, 30))
+	root.add_child(nade_hint)
 	flash_rect = ColorRect.new()
 	flash_rect.color = Color(1, 1, 1, 1)
 	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash_rect.modulate.a = 0.0
 	root.add_child(flash_rect)
+
+
+## Texto de ajuda da mira de granada ("" apaga). dur > 0: some sozinho.
+func show_nade_hint(text: String, dur := 0.0) -> void:
+	nade_hint.text = text
+	nade_hint.modulate.a = 1.0
+	_nade_hint_t = dur
+
+
+func _nade_at(p: Vector2) -> String:
+	for t in nade_btns:
+		var b: Button = nade_btns[t]["button"]
+		if b.is_visible_in_tree() and b.get_global_rect().grow(6).has_point(p):
+			return t
+	return ""
+
+
+## Granadas: encosta no botao e arrasta ate onde quer que caia; soltar em cima de um botao cancela.
+func _input(event: InputEvent) -> void:
+	if m == null or m.local_char == null:
+		return
+	if event is InputEventScreenTouch:
+		var e := event as InputEventScreenTouch
+		if e.pressed:
+			var t := _nade_at(e.position)
+			if t != "" and m.nade_aim == "":
+				m.begin_nade_aim(t, e.position, e.index)
+				get_viewport().set_input_as_handled()
+		elif m.nade_aim != "" and e.index == m.nade_aim_ptr:
+			var back := _nade_at(e.position) != ""
+			m.end_nade_aim(not back)
+			if back:
+				show_nade_hint("Arraste o dedo ate onde a granada deve cair", 2.0)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		if m.nade_aim != "" and d.index == m.nade_aim_ptr:
+			m.move_nade_aim(d.position)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.device == InputEvent.DEVICE_ID_EMULATION or mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed and m.nade_aim == "":
+			var t := _nade_at(mb.position)
+			if t != "":
+				m.begin_nade_aim(t, mb.position, -2)
+				_nade_mouse_btn = true
+				get_viewport().set_input_as_handled()
+		elif not mb.pressed and _nade_mouse_btn:
+			_nade_mouse_btn = false
+			# arrastou para fora do botao e soltou: lanca; so clicou: continua mirando ate o proximo clique
+			if m.nade_aim != "" and _nade_at(mb.position) == "":
+				m.move_nade_aim(mb.position)
+				m.end_nade_aim(true)
+				get_viewport().set_input_as_handled()
 
 
 ## Cegado pela flash: tela branca que dura `dur` segundos e some no fim.
@@ -916,6 +981,11 @@ func _on_icons_ready() -> void:
 
 # ================================================================== atualizacao
 func _process(delta: float) -> void:
+	if _nade_hint_t > 0.0:
+		_nade_hint_t -= delta
+		nade_hint.modulate.a = clampf(_nade_hint_t / 0.4, 0.0, 1.0)
+		if _nade_hint_t <= 0.0:
+			nade_hint.text = ""
 	var c: Character = m.local_char
 	score_bar.queue_redraw()
 	vitals.queue_redraw()
@@ -946,7 +1016,7 @@ func _process(delta: float) -> void:
 
 	# dica de controles so nas primeiras rodadas
 	if m.round_no <= 1 and m.phase == Defs.Phase.LIVE:
-		hint.text = "Esquerda anda, direita mira. Inimigo na zona vermelha = tiro automatico.\nPare para atirar: correndo, o tiro espalha. Granadas: botoes a direita (PC: G F C V)."
+		hint.text = "Esquerda anda, direita mira. Inimigo na zona vermelha = tiro automatico.\nPare para atirar: correndo, o tiro espalha. Granadas: arraste do botao ate o ponto (PC: segure G F C V e mire)."
 		hint.modulate.a = 1.0
 	else:
 		hint.modulate.a = move_toward(hint.modulate.a, 0.0, delta)

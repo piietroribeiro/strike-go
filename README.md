@@ -91,7 +91,7 @@ Granadas (ate 4 por jogador, perdidas ao morrer):
 - **Fumaca**: nuvem de 2,7 m de raio por 15 s que bloqueia visao e tiro automatico.
 - **Molotov**: fogo de 2,3 m por 7 s (20 de dano/s em inimigos). A fumaca apaga o fogo.
 
-No celular, os botoes de granada aparecem a direita (arremesso a 8 m na direcao da mira). No PC: G, F, C, V (arremesso ate o cursor).
+Para lancar, encoste no botao da granada (a direita) e arraste o dedo ate onde ela deve cair: aparecem o arco, o raio do efeito e o alcance maximo (11 m). Soltar lanca; voltar o dedo ao botao cancela. A granada passa por cima dos muros; se o ponto cair dentro de parede ou caixa, ela para no chao livre mais proximo no caminho. No PC: segure G, F, C ou V (ou clique no botao), mire com o mouse e solte ou clique; botao direito cancela.
 Os bots compram granadas conforme a economia: na entrada do site jogam fumaca no lado da policia, flash e molotov; a policia joga flash no retake e fumaca na bomba para desarmar; o TR queima quem desarma.
 
-Teste visual: `--autotest --nadetest` faz o jogador automatico jogar as 4 granadas na frente da camera.
+Teste visual: `--autotest --nadetest` faz o jogador automatico jogar as 4 granadas na frente da camera; `--autotest --nadeaim` mostra a previa da mira por cima de um muro e lanca uma fumaca.

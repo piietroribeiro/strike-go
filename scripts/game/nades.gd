@@ -24,6 +24,93 @@ var _fire_tick := 0.0
 static var _soft_tex: Texture2D
 
 
+## Previa da mira da granada (so no aparelho de quem esta mirando).
+var _aim: Node3D
+var _aim_ring: MeshInstance3D
+var _aim_dot: MeshInstance3D
+var _aim_range: MeshInstance3D
+var _aim_arc: Array[MeshInstance3D] = []
+const AIM_COLORS := {"he": Color(1.0, 0.42, 0.2), "flash": Color(1.0, 0.95, 0.6), "smoke": Color(0.8, 0.85, 0.9), "molotov": Color(1.0, 0.6, 0.15)}
+
+
+func _ring(inner: float, outer: float, col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = inner
+	tm.outer_radius = outer
+	tm.rings = 48
+	mi.mesh = tm
+	mi.scale = Vector3(1, 0.02, 1)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = true
+	mat.render_priority = 2
+	mat.albedo_color = col
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _build_aim() -> void:
+	_aim = Node3D.new()
+	add_child(_aim)
+	_aim_range = _ring(Game.THROW_RANGE - 0.06, Game.THROW_RANGE + 0.06, Color(1, 1, 1, 0.25))
+	_aim.add_child(_aim_range)
+	_aim_ring = _ring(0.94, 1.0, Color.WHITE)
+	_aim.add_child(_aim_ring)
+	_aim_dot = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.02
+	_aim_dot.mesh = cm
+	_aim_dot.material_override = (_aim_ring.material_override as StandardMaterial3D).duplicate()
+	_aim.add_child(_aim_dot)
+	var sm := SphereMesh.new()
+	sm.radius = 0.09
+	sm.height = 0.18
+	sm.radial_segments = 8
+	sm.rings = 4
+	for i in 16:
+		var d := MeshInstance3D.new()
+		d.mesh = sm
+		d.material_override = (_aim_ring.material_override as StandardMaterial3D).duplicate()
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_aim.add_child(d)
+		_aim_arc.append(d)
+
+
+## Mostra onde a granada vai cair; devolve o ponto de queda.
+func show_aim(c: Character, type: String, target: Vector3) -> Vector3:
+	if _aim == null:
+		_build_aim()
+	_aim.visible = true
+	var to := landing(c, target)
+	var from := c.position
+	var col: Color = AIM_COLORS.get(type, Color.WHITE)
+	var r: float = {"he": HE_RADIUS, "flash": 1.6, "smoke": SMOKE_RADIUS, "molotov": FIRE_RADIUS}.get(type, 2.0)
+	var pulse := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
+	_aim_range.global_position = from + Vector3(0, 0.05, 0)
+	_aim_ring.global_position = to + Vector3(0, 0.07, 0)
+	_aim_ring.scale = Vector3(r, 0.02, r)
+	(_aim_ring.material_override as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.95)
+	_aim_dot.global_position = to + Vector3(0, 0.06, 0)
+	_aim_dot.scale = Vector3(r * pulse, 1, r * pulse)
+	(_aim_dot.material_override as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.22)
+	for i in _aim_arc.size():
+		var k := float(i + 1) / float(_aim_arc.size() + 1)
+		var d := _aim_arc[i]
+		d.global_position = arc_point(from, to, k)
+		(d.material_override as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.35 + 0.55 * k)
+	return to
+
+
+func hide_aim() -> void:
+	if _aim:
+		_aim.visible = false
+
+
 func reset() -> void:
 	for list in [flying, smokes, fires]:
 		for e in list:
@@ -64,35 +151,58 @@ func in_smoke(p: Vector3) -> bool:
 	return false
 
 
-## Para onde cai uma granada lancada de c em direcao a target (para antes da parede).
+## Onde cai uma granada que c mira em target: no maximo a THROW_RANGE e voa por cima dos muros.
+## Se o ponto cair dentro de parede/caixa (ou fora do mapa), volta em direcao a quem jogou ate achar chao livre.
 func landing(c: Character, target: Vector3) -> Vector3:
 	var to := target - c.position
 	to.y = 0.0
-	var dist := clampf(to.length(), 1.5, Game.THROW_RANGE)
-	var dir := to.normalized() if to.length() > 0.01 else Vector3(c.aim_dir.x, 0, c.aim_dir.y)
+	if to.length() < 0.05:
+		to = Vector3(c.aim_dir.x, 0, c.aim_dir.y)
+	var dir := to.normalized()
+	var dist := clampf(to.length(), 1.0, Game.THROW_RANGE)
 	var end := c.position + dir * dist
-	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(c.position + Vector3(0, 1.0, 0), end + Vector3(0, 1.0, 0), 1)
-	var hit: Dictionary = space.intersect_ray(q)
-	if not hit.is_empty():
-		var hp: Vector3 = hit["position"]
-		end = Vector3(hp.x, 0, hp.z) - dir * 0.4
+	while dist > 0.5 and _solid_at(end):
+		dist -= 0.2
+		end = c.position + dir * dist
+	end.y = 0.0
 	return end
 
 
+func _solid_at(p: Vector3) -> bool:
+	var md: MapData = m.map
+	var t := MapData.TILE
+	for o in [Vector2(0, 0), Vector2(0.3, 0), Vector2(-0.3, 0), Vector2(0, 0.3), Vector2(0, -0.3)]:
+		if md.is_solid(floori((p.x + o.x) / t), floori((p.z + o.y) / t)):
+			return true
+	return false
+
+
+## Altura do arco (alto o bastante para passar por cima dos muros de 2,6 m).
+static func arc_height(dist: float) -> float:
+	return 2.6 + dist * 0.16
+
+
+static func arc_point(from: Vector3, to: Vector3, k: float) -> Vector3:
+	var h := arc_height(from.distance_to(to))
+	return from.lerp(to, k) + Vector3(0, lerpf(1.2, 0.15, k) + sin(k * PI) * h, 0)
+
+
+static func flight_time(from: Vector3, to: Vector3) -> float:
+	return 0.5 + from.distance_to(to) * 0.055
+
+
 # ================================================================== servidor
-## Arremessa a granada `type` de c na direcao da mira, a `dist` metros.
-func throw(c: Character, type: String, dist: float) -> bool:
+## Arremessa a granada `type` de c para cair em `target` (ajustado por landing()).
+func throw(c: Character, type: String, target: Vector3) -> bool:
 	if not c.alive or int(c.nades.get(type, 0)) <= 0:
 		return false
 	if m.phase != Defs.Phase.LIVE and m.phase != Defs.Phase.PLANTED:
 		return false
 	c.nades[type] = int(c.nades[type]) - 1
-	var aim := Vector3(c.aim_dir.x, 0, c.aim_dir.y)
-	var to := landing(c, c.position + aim * dist)
-	var from := c.position + aim * 0.4
-	var dur := 0.35 + from.distance_to(to) * 0.05
-	m._s2c_nade.rpc("throw", [c.slot, type, from.x, from.z, to.x, to.z, dur])
+	var to := landing(c, target)
+	var dir := (to - c.position).normalized()
+	var from := c.position + dir * 0.4
+	m._s2c_nade.rpc("throw", [c.slot, type, from.x, from.z, to.x, to.z, flight_time(from, to)])
 	m._noise(c, 8.0)
 	return true
 
@@ -216,12 +326,9 @@ func _process(delta: float) -> void:
 		var f: Dictionary = flying[i]
 		f["t"] = float(f["t"]) + delta
 		var k := clampf(float(f["t"]) / float(f["dur"]), 0.0, 1.0)
-		var from: Vector3 = f["from"]
-		var to: Vector3 = f["to"]
-		var h := 0.8 + from.distance_to(to) * 0.12
 		var node: Node3D = f["node"]
 		if is_instance_valid(node):
-			node.global_position = from.lerp(to, k) + Vector3(0, lerpf(1.2, 0.15, k) + sin(k * PI) * h, 0)
+			node.global_position = arc_point(f["from"], f["to"], k)
 			node.rotation.x += delta * 14.0
 			node.rotation.y += delta * 5.0
 		if not m.is_server and float(f["t"]) > float(f["dur"]) + 1.0:

@@ -65,6 +65,11 @@ var _beep_t := 0.0
 var _shake := 0.0
 var _cam_target := Vector3.ZERO
 var _mouse_aim_t := -10.0
+## Mira de granada do jogador local: tipo ("" = nao esta mirando), ponto no chao e quem controla
+## (indice do dedo; -2 = mouse/tecla).
+var nade_aim := ""
+var nade_aim_target := Vector3.ZERO
+var nade_aim_ptr := -1
 var _autotest_t := 0.0
 var _nadetest_t := 0.0
 var _nadetest_done := {}
@@ -325,6 +330,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_nade_aim()
 	_vis_t -= delta
 	if _vis_t <= 0.0:
 		_vis_t = VIS_INTERVAL
@@ -432,6 +438,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and (event as InputEventMouseMotion).device != InputEvent.DEVICE_ID_EMULATION:
 		if not DisplayServer.is_touchscreen_available():
 			_mouse_aim_t = time_now
+	# mirando granada no PC: o mouse escolhe o ponto, botao direito ou Esc cancela
+	if nade_aim != "" and nade_aim_ptr == -2:
+		if event is InputEventMouseMotion and (event as InputEventMouseMotion).device != InputEvent.DEVICE_ID_EMULATION:
+			move_nade_aim((event as InputEventMouseMotion).position)
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+				and (event as InputEventMouseButton).device != InputEvent.DEVICE_ID_EMULATION:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				end_nade_aim(false)
+				get_viewport().set_input_as_handled()
+				return
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				move_nade_aim(mb.position)
+				end_nade_aim(true)
+				get_viewport().set_input_as_handled()
+				return
+		elif event.is_action_pressed("pause"):
+			end_nade_aim(false)
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("reload"):
 		request_action("reload")
 	elif event.is_action_pressed("action"):
@@ -446,8 +472,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toggle_pause()
 	else:
 		for t in Game.NADE_ORDER:
-			if event.is_action_pressed("nade_" + t):
-				request_throw(t)
+			if event.is_action_pressed("nade_" + t) and nade_aim == "":
+				begin_nade_aim(t, get_viewport().get_mouse_position(), -2)
+			elif event.is_action_released("nade_" + t) and nade_aim == t and nade_aim_ptr == -2:
+				end_nade_aim(true)
 
 
 func request_action(action: String) -> void:
@@ -754,8 +782,8 @@ func server_action(slot: int, action: String) -> void:
 		_buy(c, action.substr(4))
 	elif action.begins_with("throw:"):
 		var parts := action.split(":")
-		if parts.size() >= 3 and Game.NADES.has(parts[1]):
-			nades.throw(c, parts[1], float(parts[2]))
+		if parts.size() >= 4 and Game.NADES.has(parts[1]):
+			nades.throw(c, parts[1], Vector3(float(parts[2]), 0, float(parts[3])))
 	elif action == "plant":
 		if c.has_bomb and phase == Defs.Phase.LIVE and map.site_at(c.position) != "" and planting_slot < 0:
 			planting_slot = slot
@@ -1057,20 +1085,63 @@ func _s2c_nade(kind: String, args: Array) -> void:
 		nades.on_pop(args)
 
 
-## Arremesso do jogador local: no mouse, ate o cursor; no toque, a 8 m na direcao da mira.
-func request_throw(type: String) -> void:
+## Mira de granada do jogador local. Toque: arrasta o dedo do botao ate onde quer que caia e solta.
+## PC: segura a tecla (ou clica no botao), aponta com o mouse e solta/clica. Passa por cima dos muros.
+func begin_nade_aim(type: String, screen_pos: Vector2, ptr: int) -> void:
 	var c := local_char
 	if c == null or not c.alive or int(c.nades.get(type, 0)) <= 0:
 		return
-	var dist := 8.0
-	if time_now - _mouse_aim_t < 1.5:
-		var mp := get_viewport().get_mouse_position()
-		var origin := cam.project_ray_origin(mp)
-		var normal := cam.project_ray_normal(mp)
-		if absf(normal.y) > 0.01:
-			var hit := origin + normal * (-origin.y / normal.y)
-			dist = Vector2(hit.x - c.position.x, hit.z - c.position.z).length()
-	request_action("throw:%s:%.1f" % [type, dist])
+	if phase != Defs.Phase.LIVE and phase != Defs.Phase.PLANTED:
+		hud.show_nade_hint("Granadas so depois que a rodada comecar")
+		return
+	nade_aim = type
+	nade_aim_ptr = ptr
+	# comeca mirando a 6 m na direcao da mira; o dedo/mouse assume ao mexer
+	nade_aim_target = c.position + Vector3(c.aim_dir.x, 0, c.aim_dir.y) * 6.0
+	if ptr == -2 and time_now - _mouse_aim_t < 1.5:
+		move_nade_aim(screen_pos)
+	hud.show_nade_hint("Solte para lancar  -  volte ao botao para cancelar" if ptr >= 0 else "Solte/clique para lancar  -  botao direito cancela")
+
+
+func move_nade_aim(screen_pos: Vector2) -> void:
+	var p := screen_to_ground(screen_pos)
+	if p != Vector3.INF:
+		nade_aim_target = p
+
+
+func end_nade_aim(do_throw: bool) -> void:
+	if nade_aim == "":
+		return
+	var type := nade_aim
+	nade_aim = ""
+	nade_aim_ptr = -1
+	nades.hide_aim()
+	hud.show_nade_hint("")
+	var c := local_char
+	if do_throw and c and c.alive and int(c.nades.get(type, 0)) > 0:
+		var to := nades.landing(c, nade_aim_target)
+		c.aim_dir = Vector2(to.x - c.position.x, to.z - c.position.z).normalized()
+		request_action("throw:%s:%.2f:%.2f" % [type, to.x, to.z])
+
+
+func _update_nade_aim() -> void:
+	if nade_aim == "":
+		return
+	var c := local_char
+	if c == null or not c.alive or int(c.nades.get(nade_aim, 0)) <= 0 \
+			or (phase != Defs.Phase.LIVE and phase != Defs.Phase.PLANTED):
+		end_nade_aim(false)
+		return
+	nades.show_aim(c, nade_aim, nade_aim_target)
+
+
+## Ponto do chao (y = 0) sob uma posicao da tela; Vector3.INF se a camera nao enxerga o chao ali.
+func screen_to_ground(sp: Vector2) -> Vector3:
+	var origin := cam.project_ray_origin(sp)
+	var normal := cam.project_ray_normal(sp)
+	if normal.y > -0.01:
+		return Vector3.INF
+	return origin + normal * (-origin.y / normal.y)
 
 
 # ------------------------------------------------------------------ eventos (todos)
@@ -1221,6 +1292,20 @@ func leave_match() -> void:
 
 
 # ------------------------------------------------------------------ teste automatico
+## Ponto livre do outro lado de um muro, ao alcance (para testar o arremesso por cima).
+func _autotest_over_wall(c: Character) -> Vector3:
+	for i in 32:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 32.0)
+		var seen_wall := false
+		for step in range(2, int(Game.THROW_RANGE * 2.0)):
+			var p := c.position + dir * step * 0.5
+			if map.is_wall(floori(p.x / MapData.TILE), floori(p.z / MapData.TILE)):
+				seen_wall = true
+			elif seen_wall and step * 0.5 > 4.0 and p.x > 2.5 and p.z > 2.5 and p.x < map.size_world().x - 2.5 and p.z < map.size_world().y - 2.5:
+				return p
+	return c.position + Vector3(0, 0, -6)
+
+
 func _autotest(delta: float) -> void:
 	_autotest_t += delta
 	# --nadetest: o jogador automatico joga as 4 granadas na frente da camera
@@ -1231,7 +1316,21 @@ func _autotest(delta: float) -> void:
 			if not _nadetest_done.has(e[0]) and _nadetest_t >= float(e[1]):
 				_nadetest_done[e[0]] = true
 				local_char.nades[e[0]] = 1
-				nades.throw(local_char, e[0], float(e[2]))
+				var aim3 := Vector3(local_char.aim_dir.x, 0, local_char.aim_dir.y)
+				nades.throw(local_char, e[0], local_char.position + aim3 * float(e[2]))
+	# --nadeaim: mostra a previa da mira por 2,5 s (por cima do muro mais proximo) e lanca
+	if OS.get_cmdline_user_args().has("--nadeaim") and is_server and local_char and local_char.alive \
+			and phase == Defs.Phase.LIVE:
+		_nadetest_t += delta
+		if not _nadetest_done.has("aim") and _nadetest_t >= 0.5:
+			_nadetest_done["aim"] = true
+			local_char.nades["smoke"] = 1
+			begin_nade_aim("smoke", Vector2.ZERO, 0)
+			nade_aim_target = _autotest_over_wall(local_char)
+			print("[nadeaim] alvo ", nade_aim_target, " cai em ", nades.landing(local_char, nade_aim_target))
+		elif not _nadetest_done.has("throw") and _nadetest_t >= 3.0:
+			_nadetest_done["throw"] = true
+			end_nade_aim(true)
 	if not _autotest_shots.is_empty() and _autotest_t >= float(_autotest_shots[0]):
 		var t: float = _autotest_shots.pop_front()
 		var img := get_viewport().get_texture().get_image()

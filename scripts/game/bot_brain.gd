@@ -331,7 +331,7 @@ func _can_throw_at(pos: Vector3) -> bool:
 
 func _throw(type: String, pos: Vector3) -> void:
 	c.aim_dir = _dir_to(pos)
-	if m.nades.throw(c, type, c.position.distance_to(pos)):
+	if m.nades.throw(c, type, pos):
 		_util_cd = randf_range(1.8, 3.0)
 
 
