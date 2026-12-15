@@ -18,7 +18,7 @@ env:
 jobs:
   ios:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -171,7 +171,9 @@ jobs:
           path: build/android/StrikeGo.apk
 
   release:
+    # publica o que ficou pronto: o APK nao espera o iOS (as vezes falta Mac livre no GitHub)
     needs: [ios, android]
+    if: ${{ always() && (needs.ios.result == 'success' || needs.android.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -183,6 +185,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" out/StrikeGo-ipa/StrikeGo.ipa out/StrikeGo-apk/StrikeGo.apk \
+          FILES=$(ls out/StrikeGo-ipa/StrikeGo.ipa out/StrikeGo-apk/StrikeGo.apk 2>/dev/null)
+          echo "$FILES"
+          gh release create "$TAG" $FILES \
             --repo "${{ github.repository }}" --title "Strike Go ${TAG}" --target "$GITHUB_SHA" \
             --notes "IPA sem assinatura para instalar pelo AltStore e APK para Android. Commit ${GITHUB_SHA::7}."
