@@ -234,7 +234,7 @@ class Showcase extends SubViewport:
 			var m := CharModel.new()
 			vis.add_child(m)
 			m.build(t, 2 + t * 3)
-			m.set_flash(0.3)  # no menu a luz ja e boa; brilho proprio menor
+			m.set_flash(0.0)  # no menu a luz ja e boa; sem brilho proprio (a textura desbota)
 			models.append(m)
 			var gp := Node3D.new()
 			gp.position = Character.GUN_POS + Vector3(0, 0, 0.05)
@@ -403,7 +403,7 @@ func _build_pages() -> void:
 	var ver := Ui.lbl("v" + str(ProjectSettings.get_setting("application/config/version", "0.1")) + "   /   MAPA: " + MapData.MAP_NAME.to_upper(), 14, Ui.DIM, true)
 	Game.place(ver, Vector2(0, 1), Vector2(24, -36), Vector2(420, 28))
 	add_child(ver)
-	var credits := Ui.lbl("Personagens: originais (Blender)  /  Armas: Guns & Explosives (3DModelsCC0)  /  Cenario: Military Base (Zsky, CC BY 4.0)  /  Sons: Capbuu Games, Toolbox SFX (arcadeuiforge), RootsForce", 11, Ui.DIM)
+	var credits := Ui.lbl("Personagens: do autor  /  Armas: Guns & Explosives (3DModelsCC0)  /  Cenario: Military Base (Zsky, CC BY 4.0)  /  Sons: Capbuu Games, Toolbox SFX (arcadeuiforge), RootsForce", 11, Ui.DIM)
 	credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	credits.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	credits.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

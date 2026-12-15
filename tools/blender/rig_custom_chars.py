@@ -56,8 +56,15 @@ def load_mesh(path):
     ob.scale = (s, s, s)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     n0 = len(ob.data.polygons)
+    # junta antes vertices duplicados nas costuras e reduz sem cruzar as ilhas de UV
+    # (senao um triangulo pega o fundo preto da textura entre as ilhas)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.remove_doubles(threshold=0.0005)
+    bpy.ops.object.mode_set(mode="OBJECT")
     mod = ob.modifiers.new("dec", "DECIMATE")
     mod.ratio = TRIS / n0
+    mod.delimit = {"UV"}
     bpy.ops.object.modifier_apply(modifier="dec")
     ob.name = ob.data.name = "Body"
     # textura menor para o celular
@@ -68,9 +75,32 @@ def load_mesh(path):
                 img = node.image
                 if max(img.size) > TEX:
                     img.scale(TEX, TEX)
+                _bleed(img)
                 img.pack()
     print("[rig] %s: %d -> %d triangulos" % (path, n0, len(ob.data.polygons)))
     return ob
+
+
+def _bleed(img, steps=24):
+    """Espalha a cor das ilhas sobre o fundo preto do atlas (evita costuras escuras)."""
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    rgb = px[:, :, :3]
+    filled = rgb.sum(2) > 0.04
+    for _ in range(steps):
+        if filled.all():
+            break
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros((h, w), np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            m = np.roll(filled, (dy, dx), (0, 1))
+            acc += np.roll(rgb, (dy, dx), (0, 1)) * m[:, :, None]
+            cnt += m
+        grow = (~filled) & (cnt > 0)
+        rgb[grow] = acc[grow] / cnt[grow][:, None]
+        filled |= grow
+    px[:, :, :3] = rgb
+    img.pixels[:] = px.ravel()
 
 
 # ------------------------------------------------------------------ esqueleto medido na malha

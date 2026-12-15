@@ -100,8 +100,9 @@ func _setup_materials(inst: Node, slot: int) -> void:
 			m.emission_enabled = true
 			if src.albedo_texture:
 				m.emission_texture = src.albedo_texture
-				m.emission = Color.WHITE
-				m.emission_energy_multiplier = GLOW * 0.75
+				m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY  # o padrao (somar) deixa tudo branco
+				m.emission = Color(0.75, 0.75, 0.75)  # set_flash troca so a energia; o tom fica aqui
+				m.emission_energy_multiplier = GLOW
 			else:
 				m.emission = m.albedo_color
 				m.emission_energy_multiplier = GLOW
