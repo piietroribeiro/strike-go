@@ -46,6 +46,13 @@ jobs:
           mv templates/ios.zip templates/version.txt "$DEST/"
           ls -la "$DEST"
 
+      - name: Selecionar o Xcode mais novo (templates do Godot 4.8 usam o SDK do iOS 26)
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
       - name: Localizar o Godot
         run: |
           APP=$(ls -d ~/godot/*.app | head -n1)
