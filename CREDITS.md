@@ -22,3 +22,5 @@ O som de "arma vazia" continua sintetizado (`tools/gen_sfx.py`).
 Os sons foram cortados, convertidos para mono e normalizados por `make_sfx.py`.
 
 Sons das granadas (`nade_throw`, `nade_bounce`, `flash_bang`, `smoke_hiss`, `fire_ignite`): sintetizados por `tools/gen_sfx_nades.py` (originais).
+
+Personagens (`assets/characters/terror.glb`, `police.glb`): modelos fornecidos pelo autor do jogo, reduzidos, rigados e animados por `tools/blender/rig_custom_chars.py` (originais em `F:\Strike Go\downloads\chars_src`, fora do repositorio).

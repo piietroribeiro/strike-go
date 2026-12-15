@@ -1,6 +1,6 @@
 class_name CharModel
 extends Node3D
-## Personagens feitos no Blender (tools/blender/build_characters.py): policial e terrorista.
+## Personagens: modelos prontos rigados no Blender (tools/blender/rig_custom_chars.py), policial e terrorista.
 ## As animacoes idle/walk/run sao misturadas pela velocidade (AnimationTree em modo manual) e, depois
 ## delas, um IK de dois ossos posiciona os bracos segurando a arma.
 ## O esqueleto segue a convencao glTF (Y para cima, frente +Z, esquerda +X); o no e girado 180 graus
@@ -96,10 +96,15 @@ func _setup_materials(inst: Node, slot: int) -> void:
 			var m := src.duplicate() as StandardMaterial3D
 			if src.resource_name == "Skin":
 				m.albedo_color = tone
-			# brilho proprio para o personagem aparecer no mapa escuro
+			# brilho proprio para o personagem aparecer no mapa escuro (texturizado: brilha a propria textura)
 			m.emission_enabled = true
-			m.emission = m.albedo_color
-			m.emission_energy_multiplier = GLOW
+			if src.albedo_texture:
+				m.emission_texture = src.albedo_texture
+				m.emission = Color.WHITE
+				m.emission_energy_multiplier = GLOW * 0.75
+			else:
+				m.emission = m.albedo_color
+				m.emission_energy_multiplier = GLOW
 			mi.set_surface_override_material(i, m)
 			mats.append(m)
 

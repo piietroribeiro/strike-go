@@ -91,6 +91,9 @@ func _ready() -> void:
 	_setup_input()
 	var args := OS.get_cmdline_user_args()
 	autotest = args.has("--autotest")
+	for a in args:
+		if a.begins_with("--team="):
+			preferred_team = int(a.substr(7))  # so para testes; nao e salvo
 
 
 func weapon(id: String) -> Dictionary:

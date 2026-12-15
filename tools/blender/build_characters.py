@@ -515,5 +515,6 @@ def make(kind):
     print("[chars] %s -> %s  (%d triangulos)" % (kind, path, tris))
 
 
-for _k in ("police", "terror"):
-    make(_k)
+if __name__ == "__main__":
+    for _k in ("police", "terror"):
+        make(_k)
