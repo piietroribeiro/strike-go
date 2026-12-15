@@ -62,6 +62,8 @@ var _send_t := 0.0
 var _ai_t := 0.0
 var _wait_t := 0.0
 var _beep_t := 0.0
+var _said_time_low := false
+var _pain_voice_t := 0.0
 var _shake := 0.0
 var _cam_target := Vector3.ZERO
 var _mouse_aim_t := -10.0
@@ -393,6 +395,9 @@ func _update_bomb_visual(delta: float) -> void:
 		if _beep_t <= 0.0:
 			_beep_t = interval
 			bomb_light.light_energy = 3.0
+			if bomb_time < 10.0 and not _said_time_low and local_team == Game.TEAM_DEF:
+				_said_time_low = true
+				Sfx.voice("time_low", 2)
 			Sfx.at("bomb_beep", bomb_pos, -4.0, 0.0)
 		bomb_light.light_energy = move_toward(bomb_light.light_energy, 0.3, delta * 10.0)
 	else:
@@ -1178,6 +1183,9 @@ func _s2c_shot(slot: int, ends: PackedVector3Array, hit_slots: PackedInt32Array,
 			hud.hit_marker(hit_dmg[i] >= 50.0)
 		if v == local_char:
 			Sfx.ui("hurt", -4.0)
+			if time_now > _pain_voice_t:
+				_pain_voice_t = time_now + 2.5
+				Sfx.voice("pain", 0, 0.6, -3.0)
 			hud.damage_flash()
 			add_shake(0.35)
 
@@ -1194,8 +1202,10 @@ func _s2c_event(kind: String, args: Array) -> void:
 			nades.reset()
 			hud.on_round_start(int(args[0]), int(args[1]))
 			Sfx.ui("round_start", -4.0)
+			_said_time_low = false
 		"live":
 			hud.banner("VAI!", "", Game.ACCENT, 1.2)
+			Sfx.voice("go", 1)
 		"round_end":
 			if not is_server:
 				score[0] = int(args[2])
@@ -1203,6 +1213,7 @@ func _s2c_event(kind: String, args: Array) -> void:
 			var winner := int(args[0])
 			hud.on_round_end(winner, str(args[1]))
 			Sfx.ui("round_win" if winner == local_team else "round_lose", -2.0)
+			Sfx.voice("win" if winner == local_team else "lose", 2)
 		"kill":
 			var killer := get_char(int(args[0]))
 			var victim := get_char(int(args[1]))
@@ -1212,6 +1223,12 @@ func _s2c_event(kind: String, args: Array) -> void:
 			hud.on_kill(killer, victim, int(args[2]), int(args[3]))
 			if killer == local_char and victim and victim.team != local_team:
 				Sfx.ui("kill", -2.0)
+			if killer and victim and killer.team == local_team and victim.team != local_team:
+				var left := alive_count(victim.team)
+				if left == 1:
+					Sfx.voice("one_left", 2)
+				elif left > 1:
+					Sfx.voice("enemy_down", 1, 0.7)
 			if victim:
 				Fx.burst(victim.position + Vector3(0, 0.8, 0), Game.TEAM_COLORS[victim.team], 16, 5.0, 0.14, 0.5)
 		"buy":
@@ -1238,9 +1255,11 @@ func _s2c_event(kind: String, args: Array) -> void:
 			_beep_t = 0.0
 			hud.banner("BOMBA PLANTADA", "BOMBSITE " + str(args[1]), Game.DANGER, 2.5)
 			Sfx.ui("plant", -2.0)
+			Sfx.voice("planted", 3)
 		"defused":
 			hud.banner("BOMBA DESARMADA", "", Game.TEAM_COLORS[Game.TEAM_DEF], 2.5)
 			Sfx.ui("defuse", -2.0)
+			Sfx.voice("defused", 3)
 		"exploded":
 			var pos := Vector3(float(args[0]), 0, float(args[1]))
 			Fx.explosion(pos)
@@ -1257,6 +1276,8 @@ func _s2c_event(kind: String, args: Array) -> void:
 		"radio":
 			if int(args[0]) == local_team and local_char:
 				hud.radio(str(args[1]))
+				if args.size() > 2 and str(args[2]) != "":
+					Sfx.voice(str(args[2]), 1)
 		"bot_takeover":
 			var bt := get_char(int(args[0]))
 			if bt:

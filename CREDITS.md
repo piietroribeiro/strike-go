@@ -24,3 +24,5 @@ Os sons foram cortados, convertidos para mono e normalizados por `make_sfx.py`.
 Sons das granadas (`nade_throw`, `nade_bounce`, `flash_bang`, `smoke_hiss`, `fire_ignite`): sintetizados por `tools/gen_sfx_nades.py` (originais).
 
 Personagens (`assets/characters/terror.glb`, `police.glb`): modelos fornecidos pelo autor do jogo, reduzidos, rigados e animados por `tools/blender/rig_custom_chars.py` (originais em `F:\Strike Go\downloads\chars_src`, fora do repositorio).
+
+Vozes (`assets/voice/`): 49 falas do pacote "Dublagem PT-BR" fornecido pelo autor do jogo, convertidas por `tools/import_voices.py`. Origem e licenca ainda nao confirmadas: o pacote e uma dublagem das falas de radio do Counter-Strike. Confirmar a permissao dos dubladores antes de publicar o jogo.

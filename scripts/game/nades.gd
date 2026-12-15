@@ -20,6 +20,7 @@ var flying: Array = []  # {type, slot, from, to, t, dur, node}
 var smokes: Array = []  # {pos, born, until, node, puffs}
 var fires: Array = []  # {pos, until, slot, team, node, light, flames}
 var _fire_tick := 0.0
+var _fire_voice_t := 0.0
 
 static var _soft_tex: Texture2D
 
@@ -281,6 +282,8 @@ func on_throw(slot: int, type: String, from: Vector3, to: Vector3, dur: float) -
 	var c: Character = m.get_char(slot)
 	if c and (c.team == m.local_team or m.local_visible.has(slot)):
 		Sfx.at("nade_throw", from, -4.0)
+	if c and c.team == m.local_team and type == "he":
+		Sfx.voice("fire_in_hole", 1)
 
 
 func on_pop(args: Array) -> void:
@@ -309,6 +312,7 @@ func on_pop(args: Array) -> void:
 				c.blind_until = maxf(c.blind_until, m.time_now + durs[i])
 				if c == m.local_char:
 					m.hud.flashbang(durs[i])
+					Sfx.voice("blind", 2)
 		"smoke":
 			_add_smoke(p)
 			Sfx.at("smoke_hiss", p, -2.0)
@@ -355,6 +359,10 @@ func _process(delta: float) -> void:
 			puff.scale = Vector3.ONE * sc
 			puff.transparency = 1.0 - fade
 	# fogos
+	var lc: Character = m.local_char
+	if lc and lc.alive and now > _fire_voice_t and in_fire(lc.position):
+		_fire_voice_t = now + 4.0
+		Sfx.voice("on_fire", 2)
 	for i in range(fires.size() - 1, -1, -1):
 		var f: Dictionary = fires[i]
 		var left := float(f["until"]) - now

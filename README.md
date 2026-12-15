@@ -94,4 +94,6 @@ Granadas (ate 4 por jogador, perdidas ao morrer):
 Para lancar, encoste no botao da granada (a direita) e arraste o dedo ate onde ela deve cair: aparecem o arco, o raio do efeito e o alcance maximo (11 m). Soltar lanca; voltar o dedo ao botao cancela. A granada passa por cima dos muros; se o ponto cair dentro de parede ou caixa, ela para no chao livre mais proximo no caminho. No PC: segure G, F, C ou V (ou clique no botao), mire com o mouse e solte ou clique; botao direito cancela.
 Os bots compram granadas conforme a economia: na entrada do site jogam fumaca no lado da policia, flash e molotov; a policia joga flash no retake e fumaca na bomba para desarmar; o TR queima quem desarma.
 
+Vozes em portugues (assets/voice): "vamos" no inicio da rodada, bomba plantada/desarmada, inimigo abatido, "so falta um", granada, cego pela flash, pegando fogo, dor, tempo acabando, fim de rodada e algumas ordens de radio dos bots. Toca uma fala por vez. Para trocar as falas: `python tools/import_voices.py <pasta sound>`.
+
 Teste visual: `--autotest --nadetest` faz o jogador automatico jogar as 4 granadas na frente da camera; `--autotest --nadeaim` mostra a previa da mira por cima de um muro e lanca uma fumaca.

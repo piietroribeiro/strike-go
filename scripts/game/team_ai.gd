@@ -79,8 +79,8 @@ func _p(v: Vector2, jitter := 0.5) -> Vector3:
 	return m.map.tpos(v) + Vector3(randf_range(-jitter, jitter), 0, randf_range(-jitter, jitter))
 
 
-func radio(team: int, text: String) -> void:
-	m._s2c_event.rpc("radio", [team, text])
+func radio(team: int, text: String, voice := "") -> void:
+	m._s2c_event.rpc("radio", [team, text, voice])
 
 
 ## Inimigos de `team` vistos (ou ouvidos) recentemente perto do site s.
@@ -451,7 +451,7 @@ func _tick_attack() -> void:
 					b.quiet = false
 					var acc := _closest_access(b.c, site)
 					b.order_route(_entry_route(site, acc), site, 0.0)
-				radio(ATK, "Muito pesado! Rotaciona pro %s, rapido!" % site)
+				radio(ATK, "Muito pesado! Rotaciona pro %s, rapido!" % site, "on_my_way")
 	# lurker: sai do esconderijo quando a entrada comeca, para pegar quem rotaciona
 	if lurker >= 0 and stage >= 2 and go_t >= 0.0 and t - go_t > 6.0:
 		var lb: BotBrain = m.brains.get(lurker)
@@ -637,7 +637,7 @@ func _tick_defense() -> void:
 			for b in bots:
 				var spot := _pick_hold(hit_site, used)
 				b.order_hold(spot[0], spot[1], hit_site)
-			radio(DEF, "Agrupamos. Retomando o %s juntos!" % hit_site)
+			radio(DEF, "Agrupamos. Retomando o %s juntos!" % hit_site, "go")
 
 
 func site_threat_for_debug(s: String) -> int:
@@ -663,9 +663,9 @@ func _site_hit(s: String, th: int) -> void:
 		for b in bots:
 			b.order_hold(_p(fb[0], 1.0), m.map.tpos(fb[1]), s)
 		if def == Def.RETAKE:
-			radio(DEF, "Entraram no %s! Recua e espera, retake juntos." % s)
+			radio(DEF, "Entraram no %s! Recua e espera, retake juntos." % s, "fallback")
 		else:
-			radio(DEF, "Sao muitos no %s! Segura atrasando e recua, todos para la." % s)
+			radio(DEF, "Sao muitos no %s! Segura atrasando e recua, todos para la." % s, "fallback")
 		return
 	# rotacao normal: deixa um no outro site (a nao ser que seja muito pesado)
 	var other := _other(s)
@@ -679,7 +679,7 @@ func _site_hit(s: String, th: int) -> void:
 			continue
 		var spot := _pick_hold(s, used)
 		b.order_hold(spot[0], spot[1], s)
-	radio(DEF, "Estao no %s! Rotacionando." % s)
+	radio(DEF, "Estao no %s! Rotacionando." % s, "on_my_way")
 
 
 func _tick_retake(bots: Array[BotBrain]) -> void:
@@ -699,7 +699,7 @@ func _tick_retake(bots: Array[BotBrain]) -> void:
 			at += 1
 	if regroup_t < 0.0:
 		regroup_t = t
-		radio(DEF, "Bomba no %s. Junta no spawn e retoma junto!" % m.bomb_site)
+		radio(DEF, "Bomba no %s. Junta no spawn e retoma junto!" % m.bomb_site, "regroup")
 	if bots.size() <= 1 or at >= mini(3, bots.size()) or m.bomb_time < 22.0 or t - regroup_t > 9.0:
 		retake_called = true
 		var flashed := 0
@@ -708,7 +708,7 @@ func _tick_retake(bots: Array[BotBrain]) -> void:
 			if flashed < 2 and int(b.c.nades["flash"]) > 0:
 				b.order_util("flash", m.bomb_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), 8.0)
 				flashed += 1
-		radio(DEF, "Retake agora! Flash e entra!" if flashed > 0 else "Retake agora! Vai vai vai!")
+		radio(DEF, "Retake agora! Flash e entra!" if flashed > 0 else "Retake agora! Vai vai vai!", "go")
 
 
 # ================================================================== eventos
@@ -735,7 +735,7 @@ func tick() -> void:
 func on_planted() -> void:
 	regroup_t = -1.0
 	retake_called = false
-	radio(ATK, "Bomba plantada! Segura os angulos da bomba.")
+	radio(ATK, "Bomba plantada! Segura os angulos da bomba.", "guard_bomb")
 
 
 func on_kill(v: Character, killer: Character) -> void:
