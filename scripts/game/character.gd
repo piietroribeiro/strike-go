@@ -160,15 +160,29 @@ func _build_visual() -> void:
 	gun_pivot.add_child(gun_model)
 	muzzle = Node3D.new()
 	gun_pivot.add_child(muzzle)
+	# clarao do cano: estrela suave (billboard) + luz curta que ilumina o chao em volta
 	flash = MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.16
-	fm.height = 0.32
+	var fm := QuadMesh.new()
+	fm.size = Vector2(0.95, 0.95)
 	flash.mesh = fm
-	flash.material_override = Fx.unshaded(Color(1.0, 0.85, 0.4), true)
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fmat.albedo_texture = Fx.muzzle_tex()
+	fmat.albedo_color = Color(1.0, 0.78, 0.42)
+	fmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fmat.billboard_keep_scale = true
+	flash.material_override = fmat
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flash.visible = false
 	muzzle.add_child(flash)
+	var fl := OmniLight3D.new()
+	fl.light_color = Color(1.0, 0.72, 0.38)
+	fl.light_energy = 2.2
+	fl.omni_range = 4.0
+	fl.position = Vector3(0, 0.2, -0.2)
+	flash.add_child(fl)
 
 	bomb_pack = WeaponModels.make("c4")
 	bomb_pack.scale = Vector3.ONE * 2.2
@@ -387,7 +401,7 @@ func on_fire() -> void:
 	_flash_t = 0.05
 	flash.visible = true
 	flash.rotation.z = randf() * TAU
-	flash.scale = Vector3.ONE * randf_range(0.8, 1.4)
+	flash.scale = Vector3.ONE * randf_range(0.75, 1.25)
 
 
 func on_hit() -> void:
@@ -426,9 +440,9 @@ func _process(delta: float) -> void:
 		var k := clampf(_death_t / 0.35, 0.0, 1.0)
 		visual.rotation.x = lerpf(0.0, -PI * 0.5, k)
 		visual.position.y = lerpf(0.0, 0.35, k)
-		if _death_t > 1.2 and visual.visible:
-			visual.visible = false
-			corpse.visible = true
+		# o corpo fica caido (a poca de sangue e um efeito no chao); so para de brilhar
+		if _death_t > 0.4 and model:
+			model.set_flash(0.15)
 		return
 
 	visual.rotation.y = atan2(-aim_dir.x, -aim_dir.y)

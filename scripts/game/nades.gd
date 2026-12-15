@@ -491,34 +491,14 @@ func _add_fire(p: Vector3, slot: int, team: int) -> void:
 	light.light_energy = 2.2
 	light.position.y = 1.2
 	node.add_child(light)
+	Fx.decal(p, "scorch", Color(0.06, 0.045, 0.035, 0.85), FIRE_RADIUS * 2.1, FIRE_TIME * 0.6, false)
 	fires.append({"pos": p, "until": m.time_now + FIRE_TIME, "slot": slot, "team": team, "node": node, "light": light,
 		"flames": flames})
 	Sfx.at("fire_ignite", p, 0.0)
 
 
 func _fx_he(p: Vector3) -> void:
-	# clarao suave (billboard) em vez de esfera de borda dura
-	for spec in [[Color(1.0, 0.75, 0.35, 1.0), HE_RADIUS * 2.6, 0.35], [Color(1.0, 0.95, 0.8, 1.0), HE_RADIUS * 1.2, 0.18]]:
-		var fl := _quad(_billboard_mat(spec[0], true))
-		add_child(fl)
-		fl.global_position = p + Vector3(0, 1.0, 0)
-		fl.scale = Vector3.ONE * 0.5
-		var tw := fl.create_tween()
-		tw.set_parallel(true)
-		tw.tween_property(fl, "scale", Vector3.ONE * float(spec[1]), float(spec[2])).set_ease(Tween.EASE_OUT)
-		tw.tween_property(fl, "transparency", 1.0, float(spec[2]) + 0.15).set_ease(Tween.EASE_IN)
-		tw.chain().tween_callback(fl.queue_free)
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.65, 0.3)
-	light.light_energy = 6.0
-	light.omni_range = 9.0
-	add_child(light)
-	light.global_position = p + Vector3(0, 1.5, 0)
-	var tl := light.create_tween()
-	tl.tween_property(light, "light_energy", 0.0, 0.5)
-	tl.tween_callback(light.queue_free)
-	Fx.burst(p + Vector3(0, 0.4, 0), Color(1.0, 0.75, 0.3), 26, 10.0, 0.22, 0.6)
-	Fx.burst(p + Vector3(0, 0.4, 0), Color(0.3, 0.3, 0.3), 14, 4.0, 0.4, 1.0)
+	Fx.blast(p, HE_RADIUS * 0.55)
 	Sfx.at("explosion", p, -3.0)
 	var d: float = m.cam.global_position.distance_to(p)
 	m.add_shake(clampf(0.7 - d / 60.0, 0.1, 0.6))

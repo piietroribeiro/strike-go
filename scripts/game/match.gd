@@ -92,6 +92,7 @@ func _ready() -> void:
 	fx_root.name = "Fx"
 	add_child(fx_root)
 	Fx.root = fx_root
+	Fx.warmup.call_deferred()
 
 	nades = Nades.new()
 	nades.name = "Nades"
@@ -1160,10 +1161,14 @@ func _s2c_shot(slot: int, ends: PackedVector3Array, hit_slots: PackedInt32Array,
 	var from := c.muzzle_pos()
 	if visible_shooter:
 		c.on_fire()
+		var aim3 := Vector3(c.aim_dir.x, 0, c.aim_dir.y)
+		Fx.shell(from - aim3 * 0.25, Vector3(-aim3.z, 0, aim3.x), str(w.get("sound", "")) == "shot_shotgun")
 		for e in ends:
 			Fx.tracer(from, e, Color(1.0, 0.85, 0.45) if c.team == local_team else Color(1.0, 0.45, 0.4))
-			if hit_slots.is_empty():
-				Fx.burst(e, Color(1.0, 0.85, 0.5), 4, 3.0, 0.06, 0.25)
+			var sd := (e - from).normalized()
+			var probe := e + sd * 0.3
+			if map.is_solid(floori(probe.x / MapData.TILE), floori(probe.z / MapData.TILE)):
+				Fx.wall_impact(e, sd)
 	else:
 		Fx.ping(c.position, Game.ENEMY_COLOR)
 	Sfx.at(str(w["sound"]), c.position, 0.0 if c == local_char else -3.0, 0.06, float(w.get("pitch", 1.0)))
@@ -1177,7 +1182,7 @@ func _s2c_shot(slot: int, ends: PackedVector3Array, hit_slots: PackedInt32Array,
 		var col := Color(1.0, 0.3, 0.35) if v.team == local_team else Color(1.0, 0.95, 0.4)
 		if c == local_char or v == local_char or c.team == local_team:
 			Fx.damage_number(v.position, hit_dmg[i], col, hit_dmg[i] >= 50.0)
-		Fx.burst(v.position + Vector3(0, 1.1, 0), Game.TEAM_COLORS[v.team], 7, 3.5, 0.1, 0.3)
+		Fx.blood_hit(v.position + Vector3(0, 1.1, 0), v.position - c.position, hit_dmg[i] >= 50.0)
 		if c == local_char:
 			Sfx.ui("hit", -6.0, randf_range(0.95, 1.08))
 			hud.hit_marker(hit_dmg[i] >= 50.0)
@@ -1200,6 +1205,7 @@ func _s2c_event(kind: String, args: Array) -> void:
 				round_no = int(args[0])
 			spectate_slot = -1
 			nades.reset()
+			Fx.clear_decals()
 			hud.on_round_start(int(args[0]), int(args[1]))
 			Sfx.ui("round_start", -4.0)
 			_said_time_low = false
@@ -1230,7 +1236,7 @@ func _s2c_event(kind: String, args: Array) -> void:
 				elif left > 1:
 					Sfx.voice("enemy_down", 1, 0.7)
 			if victim:
-				Fx.burst(victim.position + Vector3(0, 0.8, 0), Game.TEAM_COLORS[victim.team], 16, 5.0, 0.14, 0.5)
+				Fx.blood_death(victim.position, victim.position - killer.position if killer else Vector3.FORWARD)
 		"buy":
 			var b := get_char(int(args[0]))
 			if b == local_char:
@@ -1339,6 +1345,44 @@ func _autotest(delta: float) -> void:
 				local_char.nades[e[0]] = 1
 				var aim3 := Vector3(local_char.aim_dir.x, 0, local_char.aim_dir.y)
 				nades.throw(local_char, e[0], local_char.position + aim3 * float(e[2]))
+	# --fxtest: sangue, morte, explosao e impactos perto da camera
+	if OS.get_cmdline_user_args().has("--fxtest") and is_server and local_char and local_char.alive \
+			and phase == Defs.Phase.LIVE:
+		_nadetest_t += delta
+		var mate: Character = null
+		var foe: Character = null
+		for ch: Character in chars:
+			if ch != local_char and ch.alive and ch.team == local_team and mate == null:
+				mate = ch
+			if ch.team != local_team and foe == null:
+				foe = ch
+		var lp := local_char.position
+		if mate and not _nadetest_done.has("place"):
+			_nadetest_done["place"] = true
+			autopilot = false
+			mate.position = lp + Vector3(2.2, 0, 0.4)
+		for e in [["h1", 0.6], ["h2", 0.9], ["h3", 1.2], ["h4", 1.5]]:
+			if mate and foe and not _nadetest_done.has(e[0]) and _nadetest_t >= float(e[1]):
+				_nadetest_done[e[0]] = true
+				var tp := mate.position + Vector3(0, 1.0, 0)
+				_s2c_shot(foe.slot, PackedVector3Array([tp]), PackedInt32Array([mate.slot]), PackedFloat32Array([25.0]))
+		if mate and foe and not _nadetest_done.has("kill") and _nadetest_t >= 1.8:
+			_nadetest_done["kill"] = true
+			_apply_damage(mate, 500.0, foe)
+		if not _nadetest_done.has("walls") and _nadetest_t >= 1.0:
+			_nadetest_done["walls"] = true
+			# tiros do jogador na parede mais proxima
+			for i in 16:
+				var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 16.0)
+				for step in range(2, 24):
+					var q := lp + dir * step * 0.5
+					if map.is_solid(floori(q.x / MapData.TILE), floori(q.z / MapData.TILE)):
+						local_char.aim_dir = Vector2(dir.x, dir.z)
+						_s2c_shot(local_char.slot, PackedVector3Array([q - dir * 0.25]), PackedInt32Array(), PackedFloat32Array())
+						break
+		if not _nadetest_done.has("blast") and _nadetest_t >= 2.6:
+			_nadetest_done["blast"] = true
+			Fx.blast(lp + Vector3(-4.0, 0, 1.5), Nades.HE_RADIUS * 0.55)
 	# --nadeaim: mostra a previa da mira por 2,5 s (por cima do muro mais proximo) e lanca
 	if OS.get_cmdline_user_args().has("--nadeaim") and is_server and local_char and local_char.alive \
 			and phase == Defs.Phase.LIVE:
@@ -1357,7 +1401,7 @@ func _autotest(delta: float) -> void:
 		var img := get_viewport().get_texture().get_image()
 		DirAccess.make_dir_recursive_absolute("user://autotest")
 		img.save_png("user://autotest/shot_%02d.png" % int(t))
-		print("[autotest] screenshot t=%d phase=%d round=%d score=%d-%d alive=%d/%d" % [int(t), phase, round_no,
+		print("[autotest] screenshot t=%d fps=%d phase=%d round=%d score=%d-%d alive=%d/%d" % [int(t), Engine.get_frames_per_second(), phase, round_no,
 			score[0], score[1], alive_count(0), alive_count(1)])
 		print("   bomb mode=%d carrier=%d pos=%s planting=%d" % [bomb_mode, bomb_carrier, bomb_pos, planting_slot])
 		for c in chars:
